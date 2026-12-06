@@ -9,6 +9,12 @@ import {
   SourceNote,
 } from "../components/ui";
 import { LEAGUES } from "../utils/sports";
+const columnKind = (name) =>
+  /^(rank|pos|position|#)$/i.test(name)
+    ? "rank"
+    : /^(team|driver|constructor|player|name)$/i.test(name)
+      ? "name"
+      : undefined;
 export default function LeaderboardsPage() {
   const [params, setParams] = useSearchParams();
   const sport = params.get("sport") || "bundesliga";
@@ -83,7 +89,7 @@ export default function LeaderboardsPage() {
                   <thead>
                     <tr>
                       {t.columns.map((c) => (
-                        <th scope="col" key={c}>
+                        <th scope="col" key={c} data-col={columnKind(c)}>
                           {c}
                         </th>
                       ))}
@@ -94,7 +100,9 @@ export default function LeaderboardsPage() {
                       t.rows.map((r, i) => (
                         <tr key={`${r.Team || r.Driver}:${i}`}>
                           {t.columns.map((c) => (
-                            <td key={c}>{r[c] ?? "Not available"}</td>
+                            <td key={c} data-col={columnKind(c)}>
+                              {r[c] ?? "Not available"}
+                            </td>
                           ))}
                         </tr>
                       ))

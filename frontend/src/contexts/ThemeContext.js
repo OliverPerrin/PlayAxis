@@ -10,7 +10,7 @@ export function ThemeProvider({ children }) {
     document.documentElement.style.colorScheme = theme;
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", theme === "dark" ? "#121110" : "#f4efe5");
+      ?.setAttribute("content", "#14161c");
   }, [theme]);
   return (
     <ThemeContext.Provider

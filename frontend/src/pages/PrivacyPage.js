@@ -49,10 +49,11 @@ export default function PrivacyPage() {
         <h2>Third-party content</h2>
         <p>
           Sports, weather and discovery requests normally pass through the
-          backend. Map tiles, fonts, provider images and embedded Twitch/Lichess
+          backend. Map tiles, provider images and embedded Twitch/Lichess
           content load from their providers, which receive the network
-          information needed to serve them. External booking and directions
-          links open those providers’ services.
+          information needed to serve them. Fonts are served by PlayAxis
+          itself. External booking and directions links open those providers’
+          services.
         </p>
         <h2>Your choices</h2>
         <p>

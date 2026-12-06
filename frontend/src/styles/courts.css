@@ -1,0 +1,326 @@
+/* Courts: flat colour fields carrying painted lines */
+.court {
+  --court-bg: var(--asphalt);
+  --court-fg: var(--chalk);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--r-court);
+  background: var(--court-bg);
+  color: var(--court-fg);
+}
+.court-play {
+  --court-bg: var(--sun);
+  --court-fg: var(--ink-fixed);
+}
+.court-follow {
+  --court-bg: var(--court);
+}
+.court-train {
+  --court-bg: var(--clay);
+}
+.court-connect {
+  --court-bg: var(--orchid);
+}
+.court-gaming,
+.court-neutral {
+  --court-bg: var(--asphalt);
+}
+[data-theme="dark"] .court-gaming,
+[data-theme="dark"] .court-neutral {
+  --court-bg: var(--asphalt-2);
+}
+.court-lines {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: -1;
+  width: auto;
+  height: 100%;
+  max-width: none;
+  aspect-ratio: 400 / 240;
+  color: var(--chalk);
+  pointer-events: none;
+}
+.court-lines text {
+  font-family: var(--sans);
+  font-stretch: 66%;
+  font-weight: 860;
+}
+.page-heading > .court-lines {
+  top: -30%;
+  right: -3%;
+  height: 160%;
+}
+.court :focus-visible {
+  outline-color: var(--court-fg);
+}
+
+/* Page heading: a strip of the section's surface */
+.page-heading {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 20px;
+  min-height: clamp(150px, 15vw, 212px);
+  margin-bottom: var(--gap);
+  padding: clamp(22px, 3vw, 38px);
+}
+.page-heading-text {
+  max-width: min(640px, 100%);
+}
+.page-heading .eyebrow {
+  margin-bottom: 10px;
+  color: inherit;
+}
+.page-heading h1 {
+  overflow-wrap: anywhere;
+}
+.page-description {
+  max-width: 46ch;
+  margin-top: 12px;
+  font-size: 1.04rem;
+  font-weight: 480;
+  line-height: 1.45;
+}
+.heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.court .button.primary {
+  background: var(--court-fg);
+  border-color: var(--court-fg);
+  color: var(--court-bg);
+}
+.court .button.primary:hover:not(:disabled) {
+  background: transparent;
+  color: var(--court-fg);
+}
+.court .button.secondary {
+  border-color: var(--court-fg);
+  color: var(--court-fg);
+}
+.court .button.secondary:hover:not(:disabled) {
+  background: var(--court-fg);
+  color: var(--court-bg);
+}
+.court-play .button.primary,
+.court-play .button.secondary:hover:not(:disabled) {
+  color: var(--chalk);
+}
+.court select {
+  min-width: 190px;
+  border-color: transparent;
+  background-color: var(--chalk);
+  background-image: var(--chevron-ink);
+  color: var(--ink-fixed);
+  font-weight: 620;
+}
+
+/* Home: a sports complex from above */
+.home-greeting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 24px;
+  margin: 10px 0 22px;
+}
+.field-date {
+  margin-bottom: 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.complex {
+  display: grid;
+  grid-template-columns: 1.32fr 1fr 1fr;
+  grid-auto-rows: minmax(238px, auto);
+  gap: 12px;
+  margin-bottom: 32px;
+}
+.court-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px 24px;
+}
+.court-tile.court-play {
+  grid-row: span 2;
+}
+/* Lines keep to the right of each court; words keep to the left. The art is
+   placed from the left edge so it clears the text at every tile width. */
+.court-tile .court-lines {
+  --clear: max(63%, 190px);
+  top: calc(50% - 119px);
+  right: auto;
+  left: calc(var(--clear) - 198px);
+  height: 238px;
+  transition: transform 0.6s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+.court-tile.court-train .court-lines {
+  left: calc(var(--clear) - 152px);
+}
+.court-tile.court-follow .court-lines {
+  left: calc(var(--clear) - 132px);
+}
+.court-tile.court-play .court-lines {
+  top: auto;
+  right: -16%;
+  bottom: 2%;
+  left: auto;
+  width: 132%;
+  height: auto;
+}
+.court-tile:hover .court-lines {
+  transform: scale(1.05);
+}
+.tile-main {
+  display: block;
+  max-width: max(62%, 176px);
+}
+.court-play .tile-main {
+  max-width: none;
+}
+.tile-main::after {
+  /* the whole court is the target */
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.tile-main .eyebrow {
+  display: block;
+  color: inherit;
+}
+.tile-main h2 {
+  margin: 10px 0 14px;
+  font-size: clamp(1.3rem, 0.9rem + 0.8vw, 1.62rem);
+  font-stretch: 116%;
+  font-weight: 820;
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+  transition: font-stretch 0.4s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+.court-tile.court-play h2 {
+  font-size: clamp(1.9rem, 1rem + 2.4vw, 3rem);
+  line-height: 0.98;
+}
+.court-tile:hover h2 {
+  font-stretch: 125%;
+}
+.tile-action {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: var(--r-control);
+  background: var(--court-fg);
+  color: var(--court-bg);
+  font-size: 0.92rem;
+  font-stretch: 106%;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.court-play .tile-action {
+  color: var(--chalk);
+}
+.tile-links {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: max(62%, 176px);
+  margin-top: auto;
+  font-size: 0.92rem;
+  font-weight: 620;
+}
+.court-play .tile-links {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  max-width: none;
+}
+.tile-links a {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+}
+.tile-links a:hover {
+  text-decoration-color: currentColor;
+}
+
+@media (min-width: 861px) and (max-width: 1150px) {
+  .court-tile.court-play h2 {
+    font-size: 2.2rem;
+  }
+}
+/* Two columns when the page is narrow. */
+@media (max-width: 860px) {
+  .complex {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .court-tile.court-play {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+  .court-tile.court-play .court-lines {
+    top: 0;
+    right: -4%;
+    bottom: auto;
+    width: auto;
+    height: 100%;
+  }
+  .court-play .tile-main,
+  .court-play .tile-links {
+    max-width: 62%;
+  }
+}
+@media (max-width: 640px) {
+  .page-heading {
+    min-height: 0;
+    border-radius: 20px;
+  }
+  .page-heading > .court-lines {
+    opacity: 0.4;
+  }
+  .heading-actions,
+  .heading-actions > .button,
+  .heading-actions > select {
+    width: 100%;
+  }
+}
+@media (max-width: 560px) {
+  .complex {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
+  }
+  .court-tile {
+    min-height: 0;
+    padding: 20px;
+    border-radius: 20px;
+  }
+  .court-tile .court-lines {
+    --clear: max(66%, 210px);
+  }
+  .court-tile.court-play .court-lines {
+    right: -30%;
+  }
+  .tile-links,
+  .court-play .tile-links {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    max-width: 72%;
+  }
+  .tile-main h2,
+  .court-tile.court-play h2 {
+    font-size: 1.5rem;
+  }
+}
