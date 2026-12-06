@@ -55,7 +55,7 @@ The backend uses a local SQLite file by default. Some data sources need free API
 
 ### How it is built
 
-- **Frontend:** React 18 with React Router, Leaflet maps and Tailwind CSS.
+- **Frontend:** React 18 with React Router and Leaflet maps, styled with hand-written CSS and a self-hosted variable font. The [design direction](docs/design.md) explains the look.
 - **Backend:** FastAPI with SQLAlchemy and Alembic migrations, on SQLite or PostgreSQL.
 - **Data:** live fixtures, standings, events, streams, weather and map data from public providers including football-data.org, OpenLigaDB, Jolpica F1, nflverse, BALLDONTLIE, Ticketmaster, Twitch, Lichess, Open-Meteo and OpenStreetMap. Coverage and limits for each are listed in [setup and providers](docs/setup.md).
 - **Hosting:** the frontend is on Netlify, which proxies API calls to the backend on Koyeb.

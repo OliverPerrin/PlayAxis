@@ -1,5 +1,5 @@
 import React from "react";
-import FeatureArtwork from "../components/ui/FeatureArtwork";
+import CourtLines from "../components/ui/CourtLines";
 import { Link } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { usePreferences } from "../contexts/PreferencesContext";
@@ -24,10 +24,71 @@ import WeatherWidget from "../components/widgets/WeatherWidget";
 import { totalWorkouts, inPeriod, distanceDisplay } from "../utils/workouts";
 import { goalAmount, goalUnit } from "../utils/goals";
 import SessionCard from "../components/events/SessionCard";
+// The opening view is a sports complex seen from above: one court per way in.
+const COURTS = [
+  {
+    kind: "play",
+    label: "Events",
+    title: "Go somewhere.",
+    action: "Find events",
+    to: "/local",
+    links: [
+      ["/map", "Explore the map"],
+      ["/saved", "Saved plans"],
+      ["/sessions/new", "Organise a session"],
+    ],
+  },
+  {
+    kind: "train",
+    label: "Athletics",
+    title: "Get active.",
+    action: "Log activity",
+    to: "/log-workout",
+    links: [
+      ["/goals", "Your goals"],
+      ["/mystats", "Activity journal"],
+    ],
+  },
+  {
+    kind: "connect",
+    label: "Community",
+    title: "Find your people.",
+    action: "Clubs & groups",
+    to: "/clubs",
+    links: [["/community", "Community feed"]],
+  },
+  {
+    kind: "follow",
+    label: "Matchday",
+    title: "Follow the game.",
+    action: "Match centre",
+    to: "/matches",
+    links: [
+      ["/leaderboards", "Standings"],
+      ["/events", "Sports calendar"],
+    ],
+  },
+  {
+    kind: "gaming",
+    label: "Gaming",
+    title: "Find your game.",
+    action: "Watch gaming",
+    to: "/watch?category=esports",
+    links: [
+      ["/watch?category=chess", "Live chess"],
+      ["/clubs?activity=gaming", "Gaming groups"],
+    ],
+  },
+];
 export default function HomePage() {
   const { user } = useAuth();
   const { preferences, followedTeams } = usePreferences();
   const city = preferences.location;
+  const today = new Date().toLocaleDateString(undefined, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
   const events = useResource("home-events", getEventHighlights);
   const gaming = useResource("home-gaming", () => getWatch("esports"));
   const workouts = useResource(
@@ -61,52 +122,39 @@ export default function HomePage() {
   }
   return (
     <>
-      <div className="field-intro">
+      <div className="home-greeting">
         <div>
-          <p className="field-date">TODAY{user ? ` / ${user.username}` : ""}</p>
+          <p className="field-date">
+            {today}
+            {user ? ` · ${user.username}` : ""}
+          </p>
           <h1>What’s your next move?</h1>
         </div>
         <Link className="button secondary" to="/saved">
           Your saved plans
         </Link>
       </div>
-      <nav className="audience-board" aria-label="Find your starting point">
-        <section className="audience-entry audience-activity">
-          <Link className="audience-main" to="/log-workout">
-            <FeatureArtwork kind="activity" />
-            <span className="eyebrow">ATHLETICS</span>
-            <h2>Get active.</h2>
-            <span className="entry-action">Log activity</span>
-          </Link>
-          <div className="entry-links">
-            <Link to="/goals">Your goals</Link>
-            <Link to="/mystats">Activity journal</Link>
-          </div>
-        </section>
-        <section className="audience-entry audience-gaming">
-          <Link className="audience-main" to="/watch?category=esports">
-            <FeatureArtwork kind="gaming" />
-            <span className="eyebrow">GAMING</span>
-            <h2>Find your game.</h2>
-            <span className="entry-action">Watch gaming</span>
-          </Link>
-          <div className="entry-links">
-            <Link to="/watch?category=chess">Live chess</Link>
-            <Link to="/clubs?activity=gaming">Gaming groups</Link>
-          </div>
-        </section>
-        <section className="audience-entry audience-events">
-          <Link className="audience-main" to="/local">
-            <FeatureArtwork kind="events" />
-            <span className="eyebrow">EVENTS</span>
-            <h2>Go somewhere.</h2>
-            <span className="entry-action">Find events</span>
-          </Link>
-          <div className="entry-links">
-            <Link to="/map">Explore the map</Link>
-            <Link to="/saved">Saved plans</Link>
-          </div>
-        </section>
+      <nav className="complex" aria-label="Find your starting point">
+        {COURTS.map((court) => (
+          <section
+            key={court.kind}
+            className={`court court-tile court-${court.kind}`}
+          >
+            <CourtLines kind={court.kind} />
+            <Link className="tile-main" to={court.to}>
+              <span className="eyebrow">{court.label}</span>
+              <h2>{court.title}</h2>
+              <span className="tile-action">{court.action}</span>
+            </Link>
+            <div className="tile-links">
+              {court.links.map(([to, text]) => (
+                <Link key={to} to={to}>
+                  {text}
+                </Link>
+              ))}
+            </div>
+          </section>
+        ))}
       </nav>
       <>
         {recommendations.data?.recommendations?.length > 0 && (

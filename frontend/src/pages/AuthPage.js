@@ -6,6 +6,7 @@ import {
   useLocation,
 } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
+import CourtLines from "../components/ui/CourtLines";
 export default function AuthPage() {
   const [params, setParams] = useSearchParams();
   const registerMode = params.get("mode") === "register";
@@ -54,11 +55,9 @@ export default function AuthPage() {
   }
   return (
     <section className="panel auth-layout">
-      <div className="auth-art">
-        <img src="/images/track-runner.jpg" alt="" />
-        <p className="eyebrow" style={{ color: "#f1e8d8" }}>
-          Your pace. Your progress.
-        </p>
+      <div className="auth-art court court-train">
+        <CourtLines kind="train" />
+        <p className="eyebrow">Your pace. Your progress.</p>
         <h2>
           Show up
           <br />

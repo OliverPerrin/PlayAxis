@@ -1,0 +1,113 @@
+/*
+ * PLAYAXIS / SEEN FROM ABOVE
+ *
+ * The interface borrows from aerial photographs of sports grounds: flat,
+ * saturated playing surfaces, white painted lines, and asphalt in between.
+ * Every section is a surface. Type runs along the width axis of one variable
+ * family, from condensed numerals to expanded headlines.
+ */
+:root {
+  /* Ground and sheets */
+  --ground: #eceef2;
+  --surface: #ffffff;
+  --surface-2: #f3f4f7;
+  --ink: #12141a;
+  --muted: #5a6070;
+  --line: #dcdfe6;
+  --line-strong: #b4bac7;
+
+  /* Fixed in both themes: asphalt between the courts, and the paint on them */
+  --asphalt: #14161c;
+  --asphalt-2: #1f222b;
+  --asphalt-line: #2e323d;
+  --asphalt-text: #a9afbc;
+  --chalk: #ffffff;
+  --ink-fixed: #12141a;
+
+  /* Surfaces */
+  --sun: #f6c544;
+  --court: #2557e8;
+  --clay: #d2431f;
+  --orchid: #b5359c;
+
+  /* The same hues, darkened until they can carry text on a sheet */
+  --sun-ink: #7a5200;
+  --court-ink: #1e48c4;
+  --clay-ink: #b5391c;
+  --orchid-ink: #8f2fa3;
+
+  --danger: #b3261e;
+  --danger-soft: #fbe9e7;
+  --positive: #1f6b45;
+  --positive-soft: #e3f3ea;
+
+  /* The current section paints these */
+  --accent: var(--ink);
+  --accent-ink: var(--ink);
+  --on-accent: var(--surface);
+  --focus: var(--court);
+
+  --r-court: 26px;
+  --r-panel: 20px;
+  --r-control: 12px;
+  --r-small: 8px;
+
+  --bar: 64px;
+  --page-pad: clamp(18px, 3vw, 40px);
+  --tabbar: 62px;
+  --gap: 24px;
+
+  --sans: "Archivo Variable", "Archivo", system-ui, -apple-system, "Segoe UI",
+    Roboto, sans-serif;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2312141a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  --chevron-ink: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2312141a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --ground: #0f1115;
+  --surface: #191c22;
+  --surface-2: #21252d;
+  --ink: #f1f2f4;
+  --muted: #a0a7b4;
+  --line: #2b303a;
+  --line-strong: #4a515f;
+
+  --sun-ink: #f6c544;
+  --court-ink: #93adff;
+  --clay-ink: #ff9478;
+  --orchid-ink: #e39bf0;
+
+  --danger: #ff8a80;
+  --danger-soft: #3a1c1a;
+  --positive: #7fd6a8;
+  --positive-soft: #15301f;
+
+  --focus: #93adff;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23f1f2f4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+
+  color-scheme: dark;
+}
+
+/* Each section inherits the colour of its surface. */
+.section-play {
+  --accent: var(--sun);
+  --accent-ink: var(--sun-ink);
+  --on-accent: var(--ink-fixed);
+}
+.section-follow {
+  --accent: var(--court);
+  --accent-ink: var(--court-ink);
+  --on-accent: var(--chalk);
+}
+.section-train {
+  --accent: var(--clay);
+  --accent-ink: var(--clay-ink);
+  --on-accent: var(--chalk);
+}
+.section-connect {
+  --accent: var(--orchid);
+  --accent-ink: var(--orchid-ink);
+  --on-accent: var(--chalk);
+}

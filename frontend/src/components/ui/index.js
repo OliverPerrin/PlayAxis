@@ -3,17 +3,21 @@ import { Link, useLocation } from "react-router-dom";
 import {
   ExclamationCircleIcon,
   MagnifyingGlassIcon,
-  CalendarDaysIcon,
   BookmarkIcon,
   MapPinIcon,
 } from "@heroicons/react/24/outline";
+import CourtLines from "./CourtLines";
+import { sectionFor } from "../layout/navigation";
 import { useAuth } from "../../contexts/AuthContext";
 import { usePreferences } from "../../contexts/PreferencesContext";
 
 export function PageHeader({ eyebrow, title, description, children }) {
+  const { pathname } = useLocation();
+  const kind = sectionFor(pathname)?.id || "neutral";
   return (
-    <header className="page-heading">
-      <div>
+    <header className={`page-heading court court-${kind}`}>
+      <CourtLines kind={kind} />
+      <div className="page-heading-text">
         {eyebrow && <p className="eyebrow">{eyebrow}</p>}
         <h1>{title}</h1>
         {description && <p className="page-description">{description}</p>}
@@ -49,9 +53,7 @@ export function ErrorState({ message, retry }) {
 export function EmptyState({ title = "Nothing here yet", children, action }) {
   return (
     <div className="empty-state">
-      <span className="empty-symbol">
-        <CalendarDaysIcon />
-      </span>
+      <span className="empty-symbol" aria-hidden="true" />
       <h3>{title}</h3>
       {children && <p>{children}</p>}
       {action}
@@ -86,20 +88,22 @@ export function AuthGate({
       <p className="eyebrow">Your PlayAxis</p>
       <h2>{title}</h2>
       <p>{description}</p>
-      <Link
-        className="button primary"
-        state={{ returnState: location.state }}
-        to={`/auth?next=${encodeURIComponent(location.pathname + location.search + location.hash)}`}
-      >
-        Sign in
-      </Link>
-      <Link
-        className="button secondary"
-        state={{ returnState: location.state }}
-        to={`/auth?mode=register&next=${encodeURIComponent(location.pathname + location.search + location.hash)}`}
-      >
-        Create an account
-      </Link>
+      <div className="form-actions">
+        <Link
+          className="button primary"
+          state={{ returnState: location.state }}
+          to={`/auth?next=${encodeURIComponent(location.pathname + location.search + location.hash)}`}
+        >
+          Sign in
+        </Link>
+        <Link
+          className="button secondary"
+          state={{ returnState: location.state }}
+          to={`/auth?mode=register&next=${encodeURIComponent(location.pathname + location.search + location.hash)}`}
+        >
+          Create an account
+        </Link>
+      </div>
     </section>
   );
 }

@@ -3,14 +3,19 @@
   "name": "PlayAxis",
   "start_url": "/",
   "display": "standalone",
-  "theme_color": "#181613",
-  "background_color": "#f4efe5",
+  "theme_color": "#14161c",
+  "background_color": "#eceef2",
   "description": "Discover sport, find places to play, and track your activities.",
   "icons": [
     {
       "src": "playaxis-mark.svg",
       "type": "image/svg+xml",
       "sizes": "any"
+    },
+    {
+      "src": "playaxis-icon.png",
+      "type": "image/png",
+      "sizes": "512x512"
     }
   ]
 }

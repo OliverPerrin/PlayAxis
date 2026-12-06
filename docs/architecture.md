@@ -77,7 +77,7 @@ Local organiser searches are cached for 24 hours with category, coordinates, tim
 
 ## Maps and persistence
 
-Leaflet loads its stylesheet explicitly, invalidates size after layout changes, clusters projected coordinates and preserves the viewport while panning. Place and event layers are separate. Community event coordinates are filtered to the searched region. Missing coordinates are not replaced with a city-centre guess. Only the tile pane is filtered into the cream/black theme, keeping markers, popups and controls readable.
+Leaflet loads its stylesheet explicitly, invalidates size after layout changes, clusters projected coordinates and preserves the viewport while panning. Place and event layers are separate. Community event coordinates are filtered to the searched region. Missing coordinates are not replaced with a city-centre guess. Only the tile pane is filtered to greyscale (inverted in dark mode), keeping markers, popups and controls readable.
 
 Browser storage contains preferences, sign-in token, saved snapshots, followed teams and the unsaved timer. Backend storage contains accounts and participation records. `discovery_cache` stores public provider snapshots; `provider_usage` tracks the bounded external-search allowance. A separate bounded disk cache keeps recent public place results for outage fallback, without account association.
 
