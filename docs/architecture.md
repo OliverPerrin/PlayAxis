@@ -1,84 +1,109 @@
-# Architecture and contracts
+# Architecture
 
-## Application structure
+PlayAxis is a React single-page app and a FastAPI backend. The browser only talks to the backend, which owns accounts and shared records and fetches everything else from public data providers.
 
-React Router owns the public site and its four intent groups. `components/layout/navigation.js` is the navigation directory used by the masthead, feature finder and footer. Main routes include `/local`, `/map`, `/saved`, `/sessions/new`, `/matches`, `/leaderboards`, `/watch`, `/discover`, `/events`, `/mystats`, `/log-workout`, `/goals`, `/compare`, `/community` and `/clubs`.
+```text
+browser ── Netlify (static build, /api proxy) ── FastAPI on Koyeb ── PostgreSQL
+                                                        └── data providers
+```
 
-The client has one API base, preserves route query/state through authentication, ignores responses for obsolete queries, deduplicates requests and invalidates in-flight cache generations after mutations. Refreshing an existing resource keeps its visible content and drafts. Mutation controls remain disabled while their refreshed state is pending.
+## Backend
 
-One backend settings object, database engine and JWT configuration serve all account routes. `backend/dev.py` defaults to local SQLite without overwriting hosted configuration. The production entrypoint is `app.main:app`. Personal records and provider caches have separate tables and ownership rules.
+```text
+backend/
+├── app/
+│   ├── main.py            application factory, middleware, startup
+│   ├── api/v1/endpoints/  one router per resource: HTTP concerns only
+│   ├── schemas/           request and response models
+│   ├── models/            SQLAlchemy tables
+│   ├── crud/              queries shared by more than one endpoint
+│   ├── services/          provider adapters and everything built on them
+│   │   ├── leagues/       one module per league source, plus the registry
+│   │   └── discovery/     local event search
+│   ├── core/              settings, security, cache, time
+│   └── db/                engine and session
+├── alembic/               migrations
+├── scripts/               read-only smoke check against a running API
+└── tests/
+```
 
-## Public API
+**Leagues.** Each module in `services/leagues` turns one provider's payload into the shared fixture and table shapes in `common.py`. `registry.py` maps a league key to its adapter, so adding a league means one adapter and one registry entry. `services/catalogue.py` merges every league into the searchable calendar and reports any league that could not be reached.
 
-All paths below are relative to `/api/v1`, except the additional root `/healthz` alias.
+**Outbound requests.** `services/provider_http.py` shares one connection pool for the life of the app. `core/cache.py` gives each key a single in-flight request, so twenty visitors opening the same page cause one upstream call. `services/pacing.py` spaces calls to providers with a per-minute limit. `services/snapshots.py` keeps slow results in the database so they survive a restart.
 
-| Route | Behavior |
+These caches and queues live in one process. Running several backend instances would need a shared rate limiter for the same credentials.
+
+**Queries.** The community, clubs, sessions and goals lists load related records in batches. `tests/test_query_performance.py` fails if one of them starts querying per row.
+
+## Frontend
+
+```text
+frontend/src/
+├── App.js, routes.js   providers, and every path with its page
+├── api/                request client, then one module per area of the API
+├── pages/              one component per route
+├── components/
+│   ├── ui/             shared building blocks
+│   ├── layout/         top bar, section menus, tab bar, dialogs, footer
+│   └── …               components grouped by feature: events, map, training, …
+├── contexts/           account, device preferences, theme
+├── hooks/              loading, saving, location and stored state
+├── utils/              pure helpers for dates, units, links and training
+├── styles/             stylesheets, described in design.md
+└── testing/            test helper that opens the app at a route
+```
+
+**Navigation.** `components/layout/navigation.js` is the only list of sections and destinations. The top bar, section menus, tab bar, feature finder and footer all read it.
+
+**Requests.** `api/client.js` deduplicates concurrent reads, keeps short caches per account and drops related entries after a change. A response that was already in flight when something changed cannot refill the cache. `hooks/useResource.js` ignores answers to outdated queries and keeps current content visible while refreshing. `hooks/useAction.js` covers the busy and error states of a save.
+
+**Loading.** Pages and the map library load on demand. The overview asks for one fixture per league (`/events?highlights=true`) instead of the full calendar.
+
+**Maps.** Places and events are separate layers. An item without precise coordinates stays in the list and is never drawn at a guessed position.
+
+## API
+
+Paths are relative to `/api/v1`. Interactive documentation is served at `/docs`.
+
+### Public
+
+| Route | Returns |
 | --- | --- |
-| `GET /healthz` | Process version and database kind |
-| `GET /sports` | Supported leagues, source and coverage |
-| `GET /sports/{key}` | Normalized upcoming/recent fixtures |
-| `GET /sports/{key}/standings` | Source tables or explicitly derived NBA records |
+| `GET /healthz` | Version and database kind, also served at the root |
+| `GET /sports` | Supported leagues with source and coverage |
+| `GET /sports/{league}` | Upcoming and recent fixtures |
+| `GET /sports/{league}/standings` | Tables, described in [standings](standings.md) |
 | `GET /sports/teams/search?q=` | Team directory search |
-| `GET /sports/teams/{id}` | Team metadata |
-| `GET /sports/teams/{id}/events` | Exact normalized team-name matches from a full league feed when available; limited fallback otherwise |
-| `GET /events` | Filterable, paginated professional fixture catalogue |
-| `GET /events/{id}` | Durable event detail dispatch by provider prefix |
-| `GET /events/viewport` | Legacy complete-bound filtering |
-| `GET /discovery/events` | Submitted local organiser search by city/sport/country/timezone, optionally coordinates and `date_from`/`date_to` |
-| `GET /places` | Named mapped sports spaces, bounded radius and result count |
-| `GET /locations?q=` | City lookup |
-| `GET /weather` | Current and hourly forecast with explicit source timezone offsets |
-| `GET /streams?category=` | `sports`, `esports`, individual supported esports categories, or `chess` |
-| `GET /athletes/{sport}` | Dated running/cycling/swimming performance references |
-| `POST /athletes/compare` | Mathematical time/distance comparison for a known reference |
-| `GET /community` | Paginated public posts and comments |
-| `GET /clubs`, `GET /clubs/{id}` | Public group details; member names only for members |
-| `GET /sessions`, `GET /sessions/{id}` | Upcoming community sessions and detail, with date/activity filtering before the result cap |
+| `GET /sports/teams/{id}`, `GET /sports/teams/{id}/events` | Team details and upcoming events |
+| `GET /events`, `GET /events/{id}` | Filterable, paginated fixture calendar and event detail |
+| `GET /discovery/events` | Local events by city, activity and date |
+| `GET /places` | Mapped sports places around a point |
+| `GET /locations?q=`, `GET /weather` | City lookup and forecast |
+| `GET /streams?category=` | Live sport, esports or chess broadcasts |
+| `GET /athletes/{sport}`, `POST /athletes/compare` | Historical performances and a comparison with your own |
+| `GET /community` | Posts and comments |
+| `GET /clubs`, `GET /clubs/{id}` | Groups; member names are only shown to members |
+| `GET /sessions`, `GET /sessions/{id}` | Upcoming community sessions |
+| `POST /contact` | Sends a message when SMTP is configured; the site itself prepares an email draft |
 
-`/leaderboards` and `/aggregate/events` remain compatibility aliases. The old synthetic player comparison returns HTTP 410. Paid-provider debug endpoints are not registered.
+### Signed in
 
-## Authenticated API
-
-| Route | Behavior |
+| Route | Purpose |
 | --- | --- |
-| `POST /auth/register`, `POST /auth/login`, `GET /auth/me` | Account lifecycle |
-| `GET /users/me`, `PUT /users/me` | Profile read/update, unique sign-in name |
-| `POST /users/me/interests` | Persist interests |
-| `GET /users/me/export` | Owner-scoped account export, with no passwords or tokens |
-| `GET /workouts`, `POST /workouts` | Owner's activity log |
-| `GET`, `PUT`, `DELETE /workouts/{id}` | Owner-only read/edit/delete |
-| `GET /goals?tz=`, `POST /goals`, `DELETE /goals/{id}` | Private recurring targets and computed period progress |
-| `GET /recommendations` | Explainable links based on interests and recorded activity |
-| `POST /clubs`, `DELETE /clubs/{id}` | Group creation and owner deletion |
-| `POST /clubs/{id}/membership` | Join/leave; organiser remains a member |
-| `POST /sessions`, `DELETE /sessions/{id}` | Organise or cancel an owned session |
-| `POST /sessions/{id}/rsvp` | Join/leave; organiser remains an attendee |
-| `POST /community`, `DELETE /community/{id}` | Publish or remove own post |
+| `POST /auth/register`, `POST /auth/login`, `GET /auth/me` | Accounts. `POST /auth/token` is the form login used by `/docs` |
+| `GET`, `PUT /users/me`, `POST /users/me/interests` | Profile and interests |
+| `GET /users/me/export` | Everything the account owns, without password or tokens |
+| `GET`, `POST /workouts`, and `GET`, `PUT`, `DELETE /workouts/{id}` | Private activity journal |
+| `GET`, `POST /goals`, `DELETE /goals/{id}` | Weekly and monthly targets with progress |
+| `GET /recommendations` | Suggestions from interests and recorded activity |
+| `POST /clubs`, `DELETE /clubs/{id}`, `POST /clubs/{id}/membership` | Run, join or leave a group |
+| `POST /sessions`, `DELETE /sessions/{id}`, `POST /sessions/{id}/rsvp` | Organise, cancel or join a session |
+| `POST /community`, `DELETE /community/{id}` | Publish or remove a post |
 | `POST /community/{id}/like`, `POST /community/{id}/comments` | Reactions and comments |
 
-Session cancellation removes its listing and RSVPs. Club deletion preserves its sessions as independent plans. The app does not send automatic email notifications. Hosts should communicate changes to participants.
+## Behaviour worth knowing
 
-Workout start times are normalized to UTC. Editing untouched fields preserves original seconds, distances and unit metadata. Timed activities carry their original start into the form. Goals use a validated IANA timezone and actual workout records within the local calendar period.
-
-## Provider adapters and quotas
-
-- `services/public_data.py`: no-key league adapters, shared normalization and places.
-- `services/league_feeds.py`: football-data.org and nflverse.
-- `services/nba.py`: BALLDONTLIE fixtures, complete pagination and computed records.
-- `services/ticketmaster.py`: local listings and refreshed event detail.
-- `services/local_discovery.py`: persistent search snapshots and the free-plan SerpAPI fallback.
-- `services/twitch.py`: app-token lifecycle, category resolution and stream normalization.
-
-Normalized sports snapshots are cached per league, rather than inserting every fixture into the shared request cache. This prevents large schedules from evicting provider responses or OAuth tokens. A catalogue snapshot serves consecutive calendar pages without repeating provider calls. Partial source availability remains explicit.
-
-football-data.org is paced to its free allowance and checks rate-limit response headers. BALLDONTLIE calls are serialized with at least 12.6 seconds between requests and persist cached responses. NBA team records are published only after complete pagination. Background refresh preserves a previous complete result when possible.
-
-Local organiser searches are cached for 24 hours with category, coordinates, timezone and dates in the cache key. Ticketmaster is preferred and applies its date window before the 100-result cap. If no events match, the supported Google Search engine provides `organisers`, a separate website directory with no start time or map coordinates. Its generic website results are not filtered by date. The former `google_events` request returned an unsupported-engine error in live verification. SerpAPI checks free-plan status, reserves from a persistent monthly counter and never performs extra paid geocoding/enrichment. These in-process queues suit one backend process; multiple instances need a shared distributed limiter for the same credentials.
-
-## Maps and persistence
-
-Leaflet loads its stylesheet explicitly, invalidates size after layout changes, clusters projected coordinates and preserves the viewport while panning. Place and event layers are separate. Community event coordinates are filtered to the searched region. Missing coordinates are not replaced with a city-centre guess. Only the tile pane is filtered to greyscale (inverted in dark mode), keeping markers, popups and controls readable.
-
-Browser storage contains preferences, sign-in token, saved snapshots, followed teams and the unsaved timer. Backend storage contains accounts and participation records. `discovery_cache` stores public provider snapshots; `provider_usage` tracks the bounded external-search allowance. A separate bounded disk cache keeps recent public place results for outage fallback, without account association.
-
-Current migration head: `participation_20260922`. New tables: `goals`, `clubs`, `club_members`, `session_events`, `session_attendees`, `discovery_cache`, `provider_usage`.
+- Workout times are stored in UTC. Editing one field leaves the original precision of the others alone.
+- Goal periods follow the visitor's timezone.
+- Deleting a club keeps its sessions as independent plans. Cancelling a session removes its RSVPs. Nobody is emailed.
+- The sign-in token, theme, units, city, saved items, followed teams and a running timer are stored in the browser and do not sync between devices.

@@ -27,8 +27,6 @@ Gaming uses asphalt with a chessboard. Pages outside the four sections (settings
 
 An asphalt top bar holds the wordmark, the four sections as numbered lanes, the feature finder, and the city, theme and account controls. The bar's lower edge is a painted line; the current section paints its stretch of it in its own colour. Hovering a lane, or using the arrow button beside it, opens that section's menu: a small court in the section's colour listing its pages with a line about each. Inside a section, its pages also sit in a row under the bar. Below 1024px the lanes move to a bottom tab bar and that row stays pinned under the top bar. The feature finder (Ctrl/Command K) lists every destination on any screen size.
 
-The first version of this design put the navigation in a 272px sidebar. It was replaced because four sections left most of the column empty, repeated the overview's courts beside them, and took width from the pages.
-
 The overview opens with five courts arranged like a complex seen from above: events, athletics, community, matchday and gaming. Each court is one large target with one or two secondary links.
 
 Sheets (white in light mode, charcoal in dark) hold lists, tables and forms. They have no borders or shadows; the ground colour separates them.
@@ -69,7 +67,3 @@ Event listings and live gaming use the provider images already available. The ba
 - Google Search results are organiser websites, not dated events. They have no fabricated dates or map positions.
 - Date filters use the destination timezone where known. Venue details and uncertain times remain source-dependent.
 - Clubs and hosted sessions currently use physical cities and venues. Online matchmaking, game-account synchronization and gaming tournament standings are outside the implemented coverage.
-
-## Strava decision
-
-Strava account linking is intentionally not implemented. The user chose to keep PlayAxis entirely free. Strava’s current [Standard API requirements](https://developers.strava.com/docs/getting-started/) require an app-owner subscription; the [official FAQ](https://communityhub.strava.com/developers-knowledge-base-14/strava-api-faq-12906) says existing subscribers pay no additional API fee. No subscription, developer application or OAuth connection was created. Manual activity logging and the timer remain available.
