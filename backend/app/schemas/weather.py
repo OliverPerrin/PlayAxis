@@ -1,5 +1,5 @@
 from pydantic import BaseModel
-from typing import Optional, List
+
 
 class WeatherCurrent(BaseModel):
     temperature_c: float
@@ -10,13 +10,15 @@ class WeatherCurrent(BaseModel):
     description: str
     observation_time: str
 
+
 class WeatherHourlyPoint(BaseModel):
     time: str
     temperature_c: float
-    weather_code: Optional[int] = None
+    weather_code: int | None = None
+
 
 class WeatherResponse(BaseModel):
     latitude: float
     longitude: float
     current: WeatherCurrent
-    hourly: Optional[List[WeatherHourlyPoint]] = None
+    hourly: list[WeatherHourlyPoint] | None = None

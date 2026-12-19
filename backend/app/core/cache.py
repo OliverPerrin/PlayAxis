@@ -1,67 +1,80 @@
-from __future__ import annotations
-import time
+"""In-process cache for provider responses."""
+
 import asyncio
-from typing import Any, Callable
+import time
+from collections.abc import Awaitable, Callable
+from typing import Any
+
+MAX_ENTRIES = 1024
 
 
 class TTLCache:
-    """Simple async-safe in-process TTL cache."""
+    """A bounded async cache that lets concurrent callers share one refresh."""
 
     def __init__(self):
         self._store: dict[str, tuple[float, Any]] = {}
         self._lock = asyncio.Lock()
-        self._inflight = {}
+        self._inflight: dict[tuple, asyncio.Task] = {}
 
-    async def get(self, key: str):
+    async def get(self, key: str) -> Any:
         async with self._lock:
-            item = self._store.get(key)
-            if not item:
-                return None
-            expires_at, value = item
+            expires_at, value = self._store.get(key, (0, None))
             if expires_at < time.time():
                 self._store.pop(key, None)
                 return None
             return value
 
-    async def set(self, key: str, value: Any, ttl_seconds: int):
+    async def set(self, key: str, value: Any, ttl_seconds: int) -> None:
         async with self._lock:
-            if len(self._store) >= 1024 and key not in self._store:
-                expired = [
-                    k for k, (until, _) in self._store.items() if until < time.time()
-                ]
-                for k in expired:
-                    self._store.pop(k, None)
-                if len(self._store) >= 1024:
-                    self._store.pop(next(iter(self._store)))
+            if key not in self._store and len(self._store) >= MAX_ENTRIES:
+                self._make_room()
             self._store[key] = (time.time() + ttl_seconds, value)
 
-    async def get_or_set(self, key: str, ttl_seconds: int, producer: Callable[[], Any]):
+    def _make_room(self) -> None:
+        """Drop expired entries, or the oldest one if none have expired."""
+        now = time.time()
+        for key in [k for k, (until, _) in self._store.items() if until < now]:
+            del self._store[key]
+        if len(self._store) >= MAX_ENTRIES:
+            del self._store[next(iter(self._store))]
+
+    async def get_or_set(
+        self,
+        key: str,
+        ttl_seconds: int | Callable[[Any], int],
+        producer: Callable[[], Awaitable[Any]],
+    ) -> Any:
+        """Return the cached value, or produce it once for every waiting caller.
+
+        `ttl_seconds` may be a function of the value, for results that should
+        expire sooner when they are incomplete.
+        """
         existing = await self.get(key)
         if existing is not None:
             return existing
-        # One producer per key and event loop. Shielding means a disconnected
-        # caller does not cancel a refresh still needed by other requests.
-        flight_key = (asyncio.get_running_loop(), key)
-        task = self._inflight.get(flight_key)
+        # One producer per key and event loop.
+        flight = (asyncio.get_running_loop(), key)
+        task = self._inflight.get(flight)
         if task is None:
-
-            async def produce():
-                value = await producer()
-                await self.set(key, value, ttl_seconds)
-                return value
-
-            task = asyncio.create_task(produce())
-            self._inflight[flight_key] = task
-
-            def finished(done):
-                if self._inflight.get(flight_key) is done:
-                    self._inflight.pop(flight_key, None)
-                # Retrieve failures even if every waiting request disconnected.
-                if not done.cancelled():
-                    done.exception()
-
-            task.add_done_callback(finished)
+            task = asyncio.create_task(self._produce(key, ttl_seconds, producer))
+            self._inflight[flight] = task
+            task.add_done_callback(lambda done: self._finish(flight, done))
+        # Shielding means a disconnected caller does not cancel a refresh that
+        # other requests still need.
         return await asyncio.shield(task)
+
+    async def _produce(self, key, ttl_seconds, producer):
+        value = await producer()
+        ttl = ttl_seconds(value) if callable(ttl_seconds) else ttl_seconds
+        await self.set(key, value, ttl)
+        return value
+
+    def _finish(self, flight: tuple, task: asyncio.Task) -> None:
+        if self._inflight.get(flight) is task:
+            del self._inflight[flight]
+        # Retrieve the failure even if every waiting request disconnected.
+        if not task.cancelled():
+            task.exception()
 
 
 cache = TTLCache()

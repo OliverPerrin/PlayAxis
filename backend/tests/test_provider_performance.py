@@ -4,9 +4,13 @@ import asyncio
 
 import httpx
 import pytest
+from sqlalchemy import create_engine, event
+from sqlalchemy.orm import sessionmaker
 
 from app.core.cache import TTLCache
-from app.services import http_client
+from app.models import DiscoveryCache
+from app.services import provider_http, snapshots
+from app.services.leagues import nfl
 
 
 def test_singleflight_shares_request_and_survives_one_cancelled_waiter():
@@ -105,25 +109,25 @@ def test_http_pool_reuse_request_options_and_shutdown(monkeypatch):
         instances.append(client)
         return client
 
-    monkeypatch.setattr(http_client.httpx, "AsyncClient", factory)
+    monkeypatch.setattr(provider_http.httpx, "AsyncClient", factory)
 
     async def scenario():
-        async with http_client.provider_http_lifespan():
-            async with http_client.provider_client(
+        async with provider_http.provider_http_lifespan():
+            async with provider_http.provider_client(
                 timeout=18, headers={"X-Auth-Token": "football-only"}
             ) as client:
                 await client.get("https://football.example/feed")
-            async with http_client.provider_client(timeout=15) as client:
+            async with provider_http.provider_client(timeout=15) as client:
                 await client.get("https://weather.example/feed")
             assert len(instances) == 1
             assert not instances[0].is_closed
         assert instances[0].is_closed
-        assert not http_client._clients
+        assert not provider_http._clients
         assert seen[0].headers["X-Auth-Token"] == "football-only"
         assert "X-Auth-Token" not in seen[1].headers
         assert seen[0].extensions["timeout"]["read"] == 18
         assert seen[1].extensions["timeout"]["read"] == 15
-        async with http_client.provider_client(timeout=10) as client:
+        async with provider_http.provider_client(timeout=10) as client:
             await client.get("https://weather.example/standalone")
         assert len(instances) == 2
         assert instances[1].is_closed
@@ -132,13 +136,11 @@ def test_http_pool_reuse_request_options_and_shutdown(monkeypatch):
 
 
 def test_public_and_csv_provider_bursts_make_one_request(monkeypatch):
-    from app.services import league_feeds, public_data
-
     async def scenario():
         calls = []
         cache = TTLCache()
-        monkeypatch.setattr(public_data, "cache", cache)
-        monkeypatch.setattr(league_feeds, "cache", cache)
+        monkeypatch.setattr(provider_http, "cache", cache)
+        monkeypatch.setattr(nfl, "cache", cache)
 
         async def respond(self, method, url, **kwargs):
             calls.append(url)
@@ -151,17 +153,17 @@ def test_public_and_csv_provider_bursts_make_one_request(monkeypatch):
             return httpx.Response(200, json={"fixtures": []}, request=request)
 
         monkeypatch.setattr(httpx.AsyncClient, "request", respond)
-        async with http_client.provider_http_lifespan():
+        async with provider_http.provider_http_lifespan():
             results = await asyncio.gather(
                 *[
-                    public_data.get_json("https://provider.example/schedule")
+                    provider_http.get_json("https://provider.example/schedule")
                     for _ in range(20)
                 ]
             )
             assert results == [{"fixtures": []}] * 20
             records = await asyncio.gather(
                 *[
-                    league_feeds.csv_feed("https://provider.example/standings.csv")
+                    nfl.csv_feed("https://provider.example/standings.csv")
                     for _ in range(20)
                 ]
             )
@@ -175,25 +177,20 @@ def test_public_and_csv_provider_bursts_make_one_request(monkeypatch):
 
 
 def test_event_snapshot_batch_uses_one_transaction_and_preserves_updates(monkeypatch):
-    from sqlalchemy import create_engine, event
-    from sqlalchemy.orm import sessionmaker
-    from app.models.participation import DiscoveryCache
-    from app.services import local_discovery
-
     engine = create_engine("sqlite:///:memory:")
     DiscoveryCache.__table__.create(engine)
     sessions = sessionmaker(bind=engine)
-    monkeypatch.setattr(local_discovery, "SessionLocal", sessions)
+    monkeypatch.setattr(snapshots, "SessionLocal", sessions)
     commits = []
     event.listen(engine, "commit", lambda connection: commits.append(True))
     items = {f"event:{i}": {"name": f"Event {i}"} for i in range(100)}
     items["search:city"] = {"events": list(items.values())}
     try:
-        local_discovery._store_many(items)
+        snapshots.write(items)
         assert len(commits) == 1
         with sessions() as db:
             assert db.query(DiscoveryCache).count() == 101
-        local_discovery._store_many({"event:0": {"name": "Updated"}})
+        snapshots.write({"event:0": {"name": "Updated"}})
         assert len(commits) == 2
         with sessions() as db:
             assert db.get(DiscoveryCache, "event:0").data == {"name": "Updated"}

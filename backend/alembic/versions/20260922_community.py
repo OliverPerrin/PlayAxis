@@ -1,7 +1,7 @@
 """Community posts, comments and reactions."""
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "community_20260922"
 down_revision = "standings_cache_20250918"

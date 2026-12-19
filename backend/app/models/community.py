@@ -1,13 +1,14 @@
 from sqlalchemy import (
     Column,
-    Integer,
-    String,
     DateTime,
     ForeignKey,
+    Integer,
+    String,
     UniqueConstraint,
     func,
 )
-from app.db.base_class import Base
+
+from app.db.base import Base
 
 
 class CommunityPost(Base):

@@ -1,23 +1,33 @@
-"""Server-side Twitch app authentication and live category browsing."""
+"""Live Twitch broadcasts by category, using server-side app credentials."""
 
 import asyncio
-from datetime import datetime, timezone
+
 import httpx
-from app.services.http_client import provider_client
 from fastapi import HTTPException
-from app.core.config import settings
+
 from app.core.cache import cache
+from app.core.config import settings
+from app.core.time import timestamp
+from app.services.provider_http import provider_client
 
-_lock = asyncio.Lock()
+SOURCE = "Twitch"
+TOKEN_KEY = "twitch:app_token"
+CATEGORIES = {
+    "sports": ["Sports"],
+    "esports": ["Counter-Strike", "League of Legends", "VALORANT"],
+    "counter-strike": ["Counter-Strike"],
+    "league-of-legends": ["League of Legends"],
+    "valorant": ["VALORANT"],
+}
+
+_token_lock = asyncio.Lock()
 
 
-async def get_app_token():
-    token = await cache.get("twitch:app_token")
-    if token:
+async def app_token() -> str:
+    if token := await cache.get(TOKEN_KEY):
         return token
-    async with _lock:
-        token = await cache.get("twitch:app_token")
-        if token:
+    async with _token_lock:
+        if token := await cache.get(TOKEN_KEY):
             return token
         if not settings.TWITCH_CLIENT_ID or not settings.TWITCH_CLIENT_SECRET:
             raise HTTPException(
@@ -36,89 +46,74 @@ async def get_app_token():
             response.raise_for_status()
             payload = response.json()
             token = payload["access_token"]
-            await cache.set(
-                "twitch:app_token",
-                token,
-                max(60, int(payload.get("expires_in", 3600)) - 60),
-            )
-            return token
+            lifetime = int(payload.get("expires_in", 3600))
         except (httpx.HTTPError, KeyError, ValueError) as exc:
             raise HTTPException(
                 503, "Twitch could not connect. Try again shortly or watch live chess."
             ) from exc
+        await cache.set(TOKEN_KEY, token, max(60, lifetime - 60))
+        return token
 
 
-async def _get(path, params, ttl=120):
-    key = f"twitch:{path}:{params}"
-
+async def request(path: str, params: list[tuple], ttl: int = 120) -> dict:
     async def fetch():
-        token = await get_app_token()
+        token = await app_token()
         try:
             async with provider_client(timeout=15) as client:
                 response = await client.get(
-                    "https://api.twitch.tv/helix/" + path,
+                    f"https://api.twitch.tv/helix/{path}",
                     params=params,
                     headers={
                         "Client-ID": settings.TWITCH_CLIENT_ID,
-                        "Authorization": "Bearer " + token,
+                        "Authorization": f"Bearer {token}",
                     },
                 )
             response.raise_for_status()
-            data = response.json()
-            return data
+            return response.json()
         except (httpx.HTTPError, ValueError) as exc:
             raise HTTPException(
                 503, "Live broadcasts are temporarily unavailable. Please retry."
             ) from exc
 
-    return await cache.get_or_set(key, ttl, fetch)
+    return await cache.get_or_set(f"twitch:{path}:{params}", ttl, fetch)
 
 
-CATEGORIES = {
-    "sports": ["Sports"],
-    "esports": ["Counter-Strike", "League of Legends", "VALORANT"],
-    "counter-strike": ["Counter-Strike"],
-    "league-of-legends": ["League of Legends"],
-    "valorant": ["VALORANT"],
-}
+async def category_game_ids(category: str) -> list[str]:
+    if category not in CATEGORIES:
+        raise HTTPException(422, "Choose a supported broadcast category")
+    names = [("name", name) for name in CATEGORIES[category]]
+    games = await request("games", names, ttl=86400)
+    return [game["id"] for game in games.get("data", [])]
 
 
-async def fetch_streams(game_id=None, first=12, category="sports"):
-    ids = [game_id] if game_id else []
-    if not ids:
-        if category not in CATEGORIES:
-            raise HTTPException(422, "Choose a supported broadcast category")
-        games = await _get(
-            "games", [("name", name) for name in CATEGORIES[category]], 86400
-        )
-        ids = [r["id"] for r in games.get("data", [])]
-    if not ids:
-        return {"source": "Twitch", "data": [], "total": 0}
-    raw = await _get(
-        "streams", [("first", min(first, 20))] + [("game_id", id) for id in ids]
-    )
-    items = [
-        {
-            "id": r["id"],
-            "user_name": r["user_name"],
-            "user_login": r["user_login"],
-            "title": r["title"],
-            "viewer_count": r["viewer_count"],
-            "started_at": r["started_at"],
-            "thumbnail_url": r.get("thumbnail_url", "")
-            .replace("{width}", "640")
-            .replace("{height}", "360"),
-            "language": r.get("language"),
-            "game_id": r["game_id"],
-            "game_name": r.get("game_name"),
-            "url": "https://www.twitch.tv/" + r["user_login"],
-        }
-        for r in raw.get("data", [])
-    ]
+def to_stream(row: dict) -> dict:
+    thumbnail = row.get("thumbnail_url", "")
     return {
-        "source": "Twitch",
+        "id": row["id"],
+        "user_name": row["user_name"],
+        "user_login": row["user_login"],
+        "title": row["title"],
+        "viewer_count": row["viewer_count"],
+        "started_at": row["started_at"],
+        "thumbnail_url": thumbnail.replace("{width}", "640").replace("{height}", "360"),
+        "language": row.get("language"),
+        "game_id": row["game_id"],
+        "game_name": row.get("game_name"),
+        "url": f"https://www.twitch.tv/{row['user_login']}",
+    }
+
+
+async def live_streams(category: str, limit: int, game_id: str | None = None) -> dict:
+    game_ids = [game_id] if game_id else await category_game_ids(category)
+    if not game_ids:
+        return {"source": SOURCE, "data": [], "total": 0}
+    params = [("first", limit), *(("game_id", id) for id in game_ids)]
+    response = await request("streams", params)
+    streams = [to_stream(row) for row in response.get("data", [])]
+    return {
+        "source": SOURCE,
         "category": category,
-        "data": items,
-        "total": len(items),
-        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "data": streams,
+        "total": len(streams),
+        "updated_at": timestamp(),
     }

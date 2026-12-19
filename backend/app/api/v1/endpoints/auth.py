@@ -1,131 +1,70 @@
-from fastapi import APIRouter, Depends, HTTPException, Header
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from typing import Optional
-import logging
 
-from ....deps import get_db
-from ....models.user import User
-from ....schemas.auth import RegisterIn, LoginIn, UserOut, Token
-from .... import security
+from app.api.dependencies import get_current_user
+from app.core.security import create_access_token, hash_password, verify_password
+from app.crud.user import get_user_by_email, get_user_by_name
+from app.db.session import get_db
+from app.models import User
+from app.schemas.auth import LoginIn, RegisterIn, Token, UserOut
 
-logger = logging.getLogger("auth")
 router = APIRouter()
 
 
-def derive_username(
-    preferred: Optional[str], email: str, full_name: Optional[str]
-) -> str:
-    return (
-        preferred or full_name or (email.split("@")[0] if "@" in email else email)
-    ).strip()
+def account(user: User) -> dict:
+    return {
+        "id": user.id,
+        "username": (user.full_name or user.email.split("@")[0]).strip(),
+        "email": user.email,
+    }
+
+
+def sign_in(db: Session, identifier: str, password: str) -> dict:
+    """Issue a token for a member identified by email address or username."""
+    identifier = identifier.strip()
+    user = get_user_by_email(db, identifier) or get_user_by_name(db, identifier)
+    if not user or not verify_password(password, user.hashed_password):
+        raise HTTPException(401, "Invalid username/email or password")
+    return {"access_token": create_access_token(user.email)}
 
 
 @router.post("/register", response_model=UserOut)
 def register(body: RegisterIn, db: Session = Depends(get_db)):
+    if get_user_by_email(db, body.email):
+        raise HTTPException(400, "Email already registered")
+    if get_user_by_name(db, body.username):
+        raise HTTPException(400, "This username is already in use")
+    user = User(
+        email=body.email,
+        hashed_password=hash_password(body.password),
+        full_name=body.username,
+    )
+    db.add(user)
     try:
-        if db.query(User).filter(User.email == body.email).first():
-            raise HTTPException(status_code=400, detail="Email already registered")
-
-        if db.query(User).filter(User.full_name == body.username).first():
-            raise HTTPException(
-                status_code=400, detail="This username is already in use"
-            )
-        user = User(
-            email=body.email,
-            hashed_password=security.hash_password(body.password),
-            full_name=body.username,  # store provided username as full_name
-        )
-        db.add(user)
         db.commit()
-        db.refresh(user)
-
-        return {
-            "id": user.id,
-            "username": derive_username(body.username, user.email, user.full_name),
-            "email": user.email,
-        }
-    except HTTPException:
-        raise
-    except Exception as e:
-        db.rollback()
-        logger.exception("register failed")
-        raise HTTPException(
-            status_code=500, detail="Registration failed. Please try again."
-        ) from e
+    except IntegrityError as exc:
+        raise HTTPException(400, "Email already registered") from exc
+    return account(user)
 
 
 @router.post("/login", response_model=Token)
 def login(body: LoginIn, db: Session = Depends(get_db)):
-    try:
-        if not body.username and not body.email:
-            raise HTTPException(status_code=400, detail="Provide username or email")
-
-        identifier = (body.email or body.username or "").strip()
-
-        user = db.query(User).filter(User.email == identifier).first()
-        if not user:
-            user = db.query(User).filter(User.full_name == identifier).first()
-
-        if not user or not security.verify_password(
-            body.password, user.hashed_password
-        ):
-            raise HTTPException(
-                status_code=401, detail="Invalid username/email or password"
-            )
-
-        # Encode sub=email to align with get_current_user
-        token = security.create_access_token(sub=user.email)
-        return {"access_token": token}
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.exception("login failed")
-        raise HTTPException(
-            status_code=500, detail="Login failed. Please try again."
-        ) from e
+    identifier = body.email or body.username
+    if not identifier:
+        raise HTTPException(400, "Provide username or email")
+    return sign_in(db, identifier, body.password)
 
 
 @router.post("/token", response_model=Token)
-def login_token(
-    form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)
+def login_form(
+    form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)
 ):
-    identifier = (form_data.username or "").strip()
-
-    user = db.query(User).filter(User.email == identifier).first()
-    if not user:
-        user = db.query(User).filter(User.full_name == identifier).first()
-
-    if not user or not security.verify_password(
-        form_data.password, user.hashed_password
-    ):
-        raise HTTPException(
-            status_code=401, detail="Invalid username/email or password"
-        )
-
-    token = security.create_access_token(sub=user.email)
-    return {"access_token": token}
+    """OAuth2 form sign-in, used by the interactive API documentation."""
+    return sign_in(db, form.username, form.password)
 
 
 @router.get("/me", response_model=UserOut)
-def me(authorization: Optional[str] = Header(None), db: Session = Depends(get_db)):
-    if not authorization or not authorization.lower().startswith("bearer "):
-        raise HTTPException(status_code=401, detail="Not authenticated")
-    token = authorization.split(" ", 1)[1]
-    try:
-        payload = security.decode_token(token)
-        email = payload.get("sub") or ""
-        if not email:
-            raise ValueError("Missing sub")
-    except Exception:
-        raise HTTPException(status_code=401, detail="Invalid token")
-
-    user = db.query(User).filter(User.email == email).first()
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-
-    return {
-        "id": user.id,
-        "username": derive_username(None, user.email, user.full_name),
-        "email": user.email,
-    }
+def me(user: User = Depends(get_current_user)):
+    return account(user)

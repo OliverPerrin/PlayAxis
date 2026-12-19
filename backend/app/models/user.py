@@ -1,8 +1,15 @@
-
-from sqlalchemy import Boolean, Column, Integer, String
+from sqlalchemy import Boolean, Column, ForeignKey, Integer, String, Table
 from sqlalchemy.orm import relationship
-from app.db.base_class import Base
-from .interest import user_interest
+
+from app.db.base import Base
+
+user_interest = Table(
+    "user_interest",
+    Base.metadata,
+    Column("user_id", Integer, ForeignKey("users.id")),
+    Column("interest_id", Integer, ForeignKey("interests.id")),
+)
+
 
 class User(Base):
     __tablename__ = "users"
@@ -10,7 +17,15 @@ class User(Base):
     id = Column(Integer, primary_key=True, index=True)
     email = Column(String, unique=True, index=True, nullable=False)
     hashed_password = Column(String, nullable=False)
+    # Also the sign-in name, so the API keeps it unique.
     full_name = Column(String, index=True)
     is_active = Column(Boolean, default=True)
-    interests = relationship("Interest", secondary=user_interest, back_populates="users")
-    # Eventbrite columns removed; ensure corresponding Alembic migration updates the database if already applied.
+
+    interests = relationship("Interest", secondary=user_interest)
+
+
+class Interest(Base):
+    __tablename__ = "interests"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, unique=True, index=True)

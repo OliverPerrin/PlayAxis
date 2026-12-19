@@ -7,5 +7,5 @@ def database_url(url: str) -> str:
     # verbatim and respect URLs that already select a driver.
     for scheme in ("postgres://", "postgresql://"):
         if url.startswith(scheme):
-            return "postgresql+psycopg2://" + url[len(scheme):]
+            return "postgresql+psycopg2://" + url[len(scheme) :]
     return url

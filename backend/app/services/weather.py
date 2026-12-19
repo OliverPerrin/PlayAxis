@@ -1,9 +1,14 @@
-from datetime import datetime, timezone, timedelta
-from app.services.public_data import get_json
-from app.core.config import settings
-from app.schemas.weather import WeatherResponse, WeatherCurrent, WeatherHourlyPoint
+"""Current conditions and hourly forecast from Open-Meteo. No key needed."""
 
-WEATHER_CODE_MAP = {
+from datetime import datetime, timedelta, timezone
+
+from fastapi import HTTPException
+
+from app.core.config import settings
+from app.schemas.weather import WeatherCurrent, WeatherHourlyPoint, WeatherResponse
+from app.services.provider_http import get_json
+
+DESCRIPTIONS = {
     0: "Clear sky",
     1: "Mainly clear",
     2: "Partly cloudy",
@@ -35,50 +40,67 @@ WEATHER_CODE_MAP = {
 }
 
 
-async def fetch_weather(lat, lon, include_hourly=False, hours=0):
+KM_TO_MILES = 0.621371
+
+
+async def fetch_weather(
+    lat: float, lon: float, hourly: bool = False, hours: int = 0
+) -> WeatherResponse:
     params = {
         "latitude": lat,
         "longitude": lon,
         "current": "temperature_2m,weather_code,wind_speed_10m",
         "timezone": "auto",
     }
-    if include_hourly:
-        params.update(hourly="temperature_2m,weather_code", forecast_hours=hours or 24)
+    if hourly:
+        params["hourly"] = "temperature_2m,weather_code"
+        params["forecast_hours"] = hours or 24
     data = await get_json(
-        f'{settings.WEATHER_API_URL.rstrip("/")}/forecast', params, ttl=600
+        f"{settings.WEATHER_API_URL.rstrip('/')}/forecast", params, ttl=600
     )
-    c = data["current"]
-    temp = c["temperature_2m"]
-    wind = c["wind_speed_10m"]
-    code = c["weather_code"]
-    hourly = data.get("hourly", {})
-    offset = timezone(timedelta(seconds=data.get("utc_offset_seconds", 0)))
+    try:
+        return to_weather(lat, lon, data, hourly)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(
+            502, "The weather provider sent an unreadable forecast. Please try again."
+        ) from exc
 
-    def aware(value):
-        return datetime.fromisoformat(value).replace(tzinfo=offset).isoformat()
 
+def to_weather(lat: float, lon: float, data: dict, hourly: bool) -> WeatherResponse:
+    local_zone = timezone(timedelta(seconds=data.get("utc_offset_seconds", 0)))
+
+    def local_time(value: str) -> str:
+        return datetime.fromisoformat(value).replace(tzinfo=local_zone).isoformat()
+
+    current = data["current"]
+    celsius, wind_kmh = current["temperature_2m"], current["wind_speed_10m"]
+    code = current["weather_code"]
+    forecast = data.get("hourly", {})
+    points = zip(
+        forecast.get("time", []),
+        forecast.get("temperature_2m", []),
+        forecast.get("weather_code", []),
+    )
     return WeatherResponse(
         latitude=lat,
         longitude=lon,
         current=WeatherCurrent(
-            temperature_c=temp,
-            temperature_f=temp * 9 / 5 + 32,
-            windspeed_kmh=wind,
-            windspeed_mph=wind * 0.621371,
+            temperature_c=celsius,
+            temperature_f=celsius * 9 / 5 + 32,
+            windspeed_kmh=wind_kmh,
+            windspeed_mph=wind_kmh * KM_TO_MILES,
             weather_code=code,
-            description=WEATHER_CODE_MAP.get(code, "Weather observation"),
-            observation_time=aware(c["time"]),
+            description=DESCRIPTIONS.get(code, "Weather observation"),
+            observation_time=local_time(current["time"]),
         ),
         hourly=(
             [
-                WeatherHourlyPoint(time=aware(t), temperature_c=v, weather_code=w)
-                for t, v, w in zip(
-                    hourly.get("time", []),
-                    hourly.get("temperature_2m", []),
-                    hourly.get("weather_code", []),
+                WeatherHourlyPoint(
+                    time=local_time(time), temperature_c=temperature, weather_code=point
                 )
+                for time, temperature, point in points
             ]
-            if include_hourly
+            if hourly
             else None
         ),
     )
