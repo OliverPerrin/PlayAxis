@@ -1,25 +1,27 @@
 """Query budgets and output parity on an isolated, populated database."""
 
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session
 
-from app.db.base_class import Base
-from app.models.user import User
-from app.models.community import CommunityPost, CommunityLike, CommunityComment
-from app.models.participation import (
+from app.api.v1.endpoints import clubs, community, goals, sessions
+from app.db.base import Base
+from app.models import (
     Club,
     ClubMember,
-    SessionEvent,
-    SessionAttendee,
+    CommunityComment,
+    CommunityLike,
+    CommunityPost,
     Goal,
+    SessionAttendee,
+    SessionEvent,
+    User,
+    Workout,
 )
-from app.models.workout import Workout
-from app.api.v1.endpoints import community, participation
 
 
 @pytest.fixture
@@ -107,7 +109,7 @@ def test_club_and_session_lists_have_fixed_query_budgets(db):
             city="London",
             venue="Park",
             description="Run together",
-            starts_at=datetime.now(timezone.utc) + timedelta(days=1),
+            starts_at=datetime.now(UTC) + timedelta(days=1),
         )
         db.add(session)
         db.flush()
@@ -118,10 +120,10 @@ def test_club_and_session_lists_have_fixed_query_budgets(db):
     db.commit()
     user = SimpleNamespace(id=2)
     with select_queries(db) as queries:
-        clubs = participation.clubs(q="", sport=None, db=db, user=user)["clubs"]
-    assert len(queries) == 2 and len(clubs) == 30
+        club_rows = clubs.list_clubs(q="", sport=None, db=db, user=user)["clubs"]
+    assert len(queries) == 2 and len(club_rows) == 30
     with select_queries(db) as queries:
-        sessions = participation.sessions(
+        session_rows = sessions.list_sessions(
             city="",
             sport="",
             joined=False,
@@ -131,16 +133,16 @@ def test_club_and_session_lists_have_fixed_query_budgets(db):
             db=db,
             user=user,
         )["events"]
-    assert len(queries) == 3 and len(sessions) == 30
-    for club in clubs:
+    assert len(queries) == 3 and len(session_rows) == 30
+    for club in club_rows:
         joined = int(club["name"].split()[-1]) % 2 == 0
         assert club["joined"] == joined and club["members"] == 1 + int(joined)
         assert not club["owned"]
-    for session in sessions:
+    for session in session_rows:
         joined = int(session["name"].split()[-1]) % 2 == 0
         assert session["joined"] == joined and session["attendees"] == 1 + int(joined)
         assert session["host"] == "Owner" and not session["owned"]
-    joined = participation.sessions(
+    joined_rows = sessions.list_sessions(
         city="",
         sport="",
         joined=True,
@@ -150,16 +152,16 @@ def test_club_and_session_lists_have_fixed_query_budgets(db):
         db=db,
         user=user,
     )["events"]
-    assert len(joined) == 15 and all(s["joined"] for s in joined)
+    assert len(joined_rows) == 15 and all(s["joined"] for s in joined_rows)
 
 
 def test_goal_aggregation_preserves_period_sport_nulls_and_ownership(db, monkeypatch):
     class Clock(datetime):
         @classmethod
         def now(cls, tz=None):
-            return datetime(2026, 10, 2, 12, tzinfo=timezone.utc).astimezone(tz)
+            return datetime(2026, 10, 2, 12, tzinfo=UTC).astimezone(tz)
 
-    monkeypatch.setattr(participation, "datetime", Clock)
+    monkeypatch.setattr(goals, "datetime", Clock)
     for period in ("weekly", "monthly"):
         for sport in (None, "running", "cycling"):
             for metric in ("sessions", "distance_m", "duration_sec"):
@@ -191,11 +193,11 @@ def test_goal_aggregation_preserves_period_sport_nulls_and_ownership(db, monkeyp
         )
     db.commit()
     with select_queries(db) as queries:
-        goals = participation.goals(
+        goal_rows = goals.list_goals(
             tz="Europe/London", db=db, user=SimpleNamespace(id=1)
         )["goals"]
-    assert len(queries) == 3 and len(goals) == 18
-    for goal in goals:
+    assert len(queries) == 3 and len(goal_rows) == 18
+    for goal in goal_rows:
         running = (2, 3000, 1800) if goal["period"] == "weekly" else (1, 2000, 1200)
         cycling = (1, 0, 1800)
         expected = (

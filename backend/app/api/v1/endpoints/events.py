@@ -1,53 +1,18 @@
-import asyncio
-from fastapi import APIRouter, Query, HTTPException, Depends
-from app.db.session import get_db
-from app.core.dependencies import get_optional_user
-from app.api.v1.endpoints.participation import session as get_session
-from app.services.local_discovery import local_detail
-from app.services.public_data import (
-    SPORTS,
-    sports_events,
-    event_detail,
-    stamp,
-    known_sport,
-)
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.orm import Session
 
-from app.core.cache import cache
+from app.api.dependencies import get_optional_user
+from app.api.v1.endpoints.sessions import describe_sessions, find_session
+from app.db.session import get_db
+from app.models import User
+from app.services.catalogue import get_catalogue, matching, next_per_league, within
+from app.services.discovery.search import local_event_detail
+from app.services.leagues.registry import event_detail, find_league
 
 router = APIRouter()
-_catalogue_locks = {}
-
-
-async def catalogue(sport):
-    key = "catalogue:" + (sport or "all")
-    existing = await cache.get(key)
-    if existing is not None:
-        return existing
-    async with _catalogue_locks.setdefault(key, asyncio.Lock()):
-        existing = await cache.get(key)
-        if existing is not None:
-            return existing
-        keys = [sport] if sport else [item["key"] for item in SPORTS]
-        results = await asyncio.gather(
-            *(asyncio.wait_for(sports_events(k), timeout=25) for k in keys),
-            return_exceptions=True
-        )
-        valid = [r for r in results if isinstance(r, dict)]
-        if not valid:
-            if isinstance(results[0], HTTPException):
-                raise results[0]
-            raise HTTPException(
-                503, "Event feeds are temporarily unavailable. Please try again."
-            )
-        unavailable = [k for k, r in zip(keys, results) if isinstance(r, Exception)]
-        result = {"valid": valid, "unavailable": unavailable, "updated_at": stamp()}
-        await cache.set(key, result, 30 if unavailable else 120)
-        return result
 
 
 @router.get("")
-@router.get("/")
-@router.get("/viewport")
 async def list_events(
     q: str = Query("", max_length=150),
     sport: str | None = None,
@@ -59,67 +24,41 @@ async def list_events(
     max_lon: float | None = Query(None, ge=-180, le=180),
     highlights: bool = False,
 ):
-    canonical = known_sport(sport)["key"] if sport else None
+    league = find_league(sport).key if sport else None
     bounds = [min_lat, max_lat, min_lon, max_lon]
-    if any(v is not None for v in bounds) and not all(v is not None for v in bounds):
-        raise HTTPException(422, "Provide all four map bounds")
-    if all(v is not None for v in bounds) and (min_lat > max_lat or min_lon > max_lon):
-        raise HTTPException(422, "Invalid map bounds")
-    snapshot = await catalogue(canonical)
-    valid = snapshot["valid"]
-    items = {e["id"]: e for r in valid for e in r["upcoming"]}
-    data = list(items.values())
-    if q.strip():
-        words = q.casefold().split()
-        data = [
-            e
-            for e in data
-            if all(
-                w
-                in " ".join(
-                    str(e.get(k) or "")
-                    for k in ["name", "sport", "league", "city", "country", "venue"]
-                ).casefold()
-                for w in words
-            )
-        ]
-    if all(v is not None for v in [min_lat, max_lat, min_lon, max_lon]):
-        data = [
-            e
-            for e in data
-            if e.get("latitude") is not None
-            and e.get("longitude") is not None
-            and min_lat <= e["latitude"] <= max_lat
-            and min_lon <= e["longitude"] <= max_lon
-        ]
-    data.sort(key=lambda e: e.get("start") or "")
+    has_bounds = any(bound is not None for bound in bounds)
+    if has_bounds:
+        if None in bounds:
+            raise HTTPException(422, "Provide all four map bounds")
+        if min_lat > max_lat or min_lon > max_lon:
+            raise HTTPException(422, "Invalid map bounds")
+
+    catalogue = await get_catalogue(league)
+    events = matching(catalogue["events"], q)
+    if has_bounds:
+        events = within(events, *bounds)
     if highlights:
-        # Home needs one candidate per league, preserving its interest ranking
-        # without transferring every fixture in each league's season schedule.
-        leagues = {}
-        for item in data:
-            leagues.setdefault(item.get("league"), item)
-        data = list(leagues.values())
-    total = len(data)
-    data = data[(page - 1) * limit : page * limit]
+        events = next_per_league(events)
     return {
-        "events": data,
-        "data": data,
-        "total": total,
+        "events": events[(page - 1) * limit : page * limit],
+        "total": len(events),
         "page": page,
-        "updated_at": snapshot["updated_at"],
-        "sources": [
-            {"name": r["source"], "coverage": r["coverage"], "limited": r["limited"]}
-            for r in valid
-        ],
-        "unavailable": snapshot["unavailable"],
+        "updated_at": catalogue["updated_at"],
+        "sources": catalogue["sources"],
+        "unavailable": catalogue["unavailable"],
     }
 
 
 @router.get("/{event_id}")
-async def detail(event_id: str, db=Depends(get_db), user=Depends(get_optional_user)):
-    if event_id.startswith("local-") and event_id[6:].isdigit():
-        return get_session(int(event_id[6:]), db, user)
-    if event_id.startswith(("localweb-", "tm-")):
-        return await local_detail(event_id)
+async def read_event(
+    event_id: str,
+    db: Session = Depends(get_db),
+    user: User | None = Depends(get_optional_user),
+):
+    """Find an event in whichever source issued its id."""
+    source, _, local_id = event_id.partition("-")
+    if source == "local" and local_id.isdigit():
+        return describe_sessions(db, [find_session(int(local_id), db)], user)[0]
+    if source in {"localweb", "tm"}:
+        return await local_event_detail(event_id)
     return await event_detail(event_id)

@@ -6,9 +6,6 @@ class UserOut(BaseModel):
     username: str
     email: EmailStr
 
-    class Config:
-        from_attributes = True
-
 
 class RegisterIn(BaseModel):
     username: str = Field(min_length=2, max_length=60)
@@ -18,6 +15,7 @@ class RegisterIn(BaseModel):
     @field_validator("password")
     @classmethod
     def password_bytes(cls, value):
+        # bcrypt ignores everything past 72 bytes.
         if len(value.encode("utf-8")) > 72:
             raise ValueError("Password must be at most 72 UTF-8 bytes")
         return value

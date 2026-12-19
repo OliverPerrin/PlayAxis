@@ -1,14 +1,15 @@
 """Goals, clubs, organised sessions and bounded local-discovery records."""
 
 from alembic import op
-from app.models.participation import (
-    Goal,
+
+from app.models import (
     Club,
     ClubMember,
-    SessionEvent,
-    SessionAttendee,
     DiscoveryCache,
+    Goal,
     ProviderUsage,
+    SessionAttendee,
+    SessionEvent,
 )
 
 revision = "participation_20260922"

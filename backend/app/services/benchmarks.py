@@ -1,0 +1,48 @@
+"""Sourced historical performances, without invented rankings or percentiles."""
+
+BENCHMARKS = [
+    {
+        "id": "cheptegei-monaco-2020",
+        "name": "Joshua Cheptegei",
+        "country": "Uganda",
+        "sport": "running",
+        "distance_m": 5000,
+        "time_sec": 755.36,
+        "date": "2020-08-14",
+        "venue": "Monaco",
+        "source": "https://worldathletics.org/news/press-release/cheptegei-5000m-world-record-ratified",
+    },
+    {
+        "id": "kipyegon-paris-2023",
+        "name": "Faith Kipyegon",
+        "country": "Kenya",
+        "sport": "running",
+        "distance_m": 5000,
+        "time_sec": 845.20,
+        "date": "2023-06-09",
+        "venue": "Paris",
+        "source": "https://worldathletics.org/news/report/paris-kipyegon-girma-ingebrigtsen-5000m-steeplechase-two-miles-world-record-best",
+    },
+    {
+        "id": "ganna-grenchen-2022",
+        "name": "Filippo Ganna",
+        "country": "Italy",
+        "sport": "cycling",
+        "distance_m": 56792,
+        "time_sec": 3600,
+        "date": "2022-10-08",
+        "venue": "Grenchen velodrome",
+        "source": "https://www.uci.org/pressrelease/filippo-ganna-breaks-the-uci-hour-record-timed-by-tissot/82aysypXuU0sdkVD69YVI",
+    },
+    {
+        "id": "biedermann-rome-2009",
+        "name": "Paul Biedermann",
+        "country": "Germany",
+        "sport": "swimming",
+        "distance_m": 400,
+        "time_sec": 220.07,
+        "date": "2009-07-26",
+        "venue": "Rome, 400 m freestyle",
+        "source": "https://www.worldaquatics.com/news/1913459/swimming-day-1-mens-400m-free-yang-sun-chn-confirms-credentials",
+    },
+]

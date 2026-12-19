@@ -1,122 +1,96 @@
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
-from datetime import datetime, timezone
 
-from app.schemas.athlete import WorkoutCreate, WorkoutRead, WorkoutList
-from app.db.session import SessionLocal
-from app.crud.workout import create_workout, get_workout, list_workouts, delete_workout
-from app.models.user import User
+from app.api.dependencies import get_current_user
 from app.core.activities import ACTIVITIES
-from app.core.dependencies import get_current_user
+from app.core.time import as_utc, utc_now
+from app.crud.workout import get_workout, list_workouts
+from app.db.session import get_db
+from app.models import User, Workout
+from app.schemas.workout import WorkoutCreate, WorkoutList, WorkoutRead
 
-router = APIRouter(prefix="/workouts", tags=["workouts"])
+router = APIRouter()
 
 
-def get_db():
-    db = SessionLocal()
+def parse_start(value: str) -> datetime:
+    """Read an ISO 8601 start time as UTC, rejecting times in the future."""
     try:
-        yield db
-    finally:
-        db.close()
+        start = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        start = as_utc(start).astimezone(UTC)
+    except (ValueError, OverflowError):
+        start = None
+    if start is None or start > utc_now():
+        raise HTTPException(422, "Choose a valid start time in the past")
+    return start
 
 
-@router.post("", response_model=WorkoutRead)
-@router.post("/", response_model=WorkoutRead)
-def create(
-    workout: WorkoutCreate,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    payload = workout.model_dump(exclude_unset=True)
+def submitted_values(workout: WorkoutCreate) -> dict:
+    """Only the fields the client sent, so an edit leaves the others untouched."""
     if workout.sport not in ACTIVITIES:
-        raise HTTPException(status_code=400, detail="Choose a supported activity")
-    if not payload.get("started_at"):
-        payload.pop("started_at", None)
-    else:
-        try:
-            # validate parse
-            dt = datetime.fromisoformat(payload["started_at"].replace("Z", "+00:00"))
-            if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=timezone.utc)
-            dt = dt.astimezone(timezone.utc)
-            if dt > datetime.now(timezone.utc):
-                raise ValueError("Activity cannot start in the future")
-            payload["started_at"] = dt
-        except Exception:
-            raise HTTPException(status_code=400, detail="Invalid started_at format")
-    # basic validation hints
-    if payload["duration_sec"] <= 0:
-        raise HTTPException(status_code=400, detail="duration_sec must be positive")
-    if payload.get("distance_m") is not None and payload["distance_m"] < 0:
-        raise HTTPException(status_code=400, detail="distance_m cannot be negative")
-    obj = create_workout(db, current_user.id, payload)
-    return obj
+        raise HTTPException(422, "Choose a supported activity")
+    values = workout.model_dump(exclude_unset=True)
+    started_at = values.pop("started_at", None)
+    if started_at:
+        values["started_at"] = parse_start(started_at)
+    return values
+
+
+def owned_workout(
+    workout_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Workout:
+    workout = get_workout(db, user.id, workout_id)
+    if workout is None:
+        raise HTTPException(404, "Workout not found")
+    return workout
 
 
 @router.get("", response_model=WorkoutList)
-@router.get("/", response_model=WorkoutList)
-def list_my_workouts(
+def my_workouts(
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ):
-    items = list_workouts(db, current_user.id, skip=skip, limit=limit)
-    return {"workouts": items}
+    return {"workouts": list_workouts(db, user.id, skip, limit)}
+
+
+@router.post("", response_model=WorkoutRead)
+def create_workout(
+    body: WorkoutCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    workout = Workout(user_id=user.id, **submitted_values(body))
+    db.add(workout)
+    db.commit()
+    return workout
 
 
 @router.get("/{workout_id}", response_model=WorkoutRead)
-def fetch(
-    workout_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    obj = get_workout(db, current_user.id, workout_id)
-    if not obj:
-        raise HTTPException(status_code=404, detail="Workout not found")
-    return obj
-
-
-@router.delete("/{workout_id}")
-def remove(
-    workout_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    ok = delete_workout(db, current_user.id, workout_id)
-    if not ok:
-        raise HTTPException(status_code=404, detail="Workout not found")
-    return {"deleted": True}
+def read_workout(workout: Workout = Depends(owned_workout)):
+    return workout
 
 
 @router.put("/{workout_id}", response_model=WorkoutRead)
-def edit(
-    workout_id: int,
-    workout: WorkoutCreate,
+def edit_workout(
+    body: WorkoutCreate,
+    workout: Workout = Depends(owned_workout),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
 ):
-    obj = get_workout(db, current_user.id, workout_id)
-    if not obj:
-        raise HTTPException(404, "Workout not found")
-    payload = workout.model_dump(exclude_unset=True)
-    if workout.sport not in ACTIVITIES:
-        raise HTTPException(422, "Choose a supported activity")
-    if payload.get("started_at"):
-        try:
-            date = datetime.fromisoformat(payload["started_at"].replace("Z", "+00:00"))
-            if not date.tzinfo:
-                date = date.replace(tzinfo=timezone.utc)
-            date = date.astimezone(timezone.utc)
-            if date > datetime.now(timezone.utc):
-                raise ValueError("Future date")
-            payload["started_at"] = date
-        except ValueError:
-            raise HTTPException(422, "Choose a valid start time in the past")
-    else:
-        payload.pop("started_at", None)
-    for key, value in payload.items():
-        setattr(obj, key, value)
+    for name, value in submitted_values(body).items():
+        setattr(workout, name, value)
     db.commit()
-    db.refresh(obj)
-    return obj
+    return workout
+
+
+@router.delete("/{workout_id}")
+def delete_workout(
+    workout: Workout = Depends(owned_workout), db: Session = Depends(get_db)
+):
+    db.delete(workout)
+    db.commit()
+    return {"deleted": True}

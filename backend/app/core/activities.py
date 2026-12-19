@@ -1,6 +1,6 @@
 """Activities supported by the private training log and community forms."""
 
-ACTIVITIES = (
+PHYSICAL_ACTIVITIES = (
     "running",
     "cycling",
     "swimming",
@@ -20,7 +20,5 @@ ACTIVITIES = (
     "rowing",
     "yoga",
     "skiing",
-    "gaming",
-    "chess",
-    "other",
 )
+ACTIVITIES = (*PHYSICAL_ACTIVITIES, "gaming", "chess", "other")

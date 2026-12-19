@@ -1,43 +1,35 @@
-from pydantic import BaseModel, Field, field_validator
-from typing import List, Optional
-from .interest import Interest
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
-# Shared properties
-class UserBase(BaseModel):
+class InterestCreate(BaseModel):
+    name: str
+
+
+class Interest(InterestCreate):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+
+
+class User(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
     email: str
     full_name: str | None = None
+    is_active: bool
+    interests: list[Interest] = []
 
 
-# Properties to receive via API on creation
-class UserCreate(UserBase):
-    password: str
-
-
-# Properties to receive via API on update
 class UserUpdate(BaseModel):
     full_name: str | None = Field(default=None, min_length=2, max_length=60)
 
     @field_validator("full_name")
     @classmethod
     def valid_name(cls, value):
-        if value is not None:
-            value = value.strip()
-            if len(value) < 2:
-                raise ValueError("Use at least 2 characters")
+        if value is None:
+            return None
+        value = value.strip()
+        if len(value) < 2:
+            raise ValueError("Use at least 2 characters")
         return value
-
-
-# Properties shared by models stored in DB
-class UserInDBBase(UserBase):
-    id: int
-    is_active: bool
-    interests: List[Interest] = []
-
-    class Config:
-        from_attributes = True
-
-
-# Properties to return to client
-class User(UserInDBBase):
-    pass

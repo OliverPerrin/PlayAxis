@@ -4,8 +4,8 @@ The previous revision already creates the application tables. This revision
 must not recreate them or drop them on downgrade.
 """
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "98e7bd8fc190"
 down_revision = "778b17015fd0"
