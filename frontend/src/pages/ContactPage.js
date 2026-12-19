@@ -1,20 +1,59 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { PageHeader } from "../components/ui";
+
 const ADDRESS = "oliver.t.perrin@gmail.com";
+
+const mailto = ({ subject, body }) =>
+  `mailto:${ADDRESS}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+
+function readDraft(form) {
+  return {
+    subject: `PlayAxis: ${form.get("subject")}`,
+    body: `From: ${form.get("name")} <${form.get("email")}>\n\n${form.get("message")}`,
+  };
+}
+
+function Draft({ draft }) {
+  const [feedback, setFeedback] = useState(
+    "Your draft is ready. Open your email app to review and send it.",
+  );
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(`${draft.subject}\n\n${draft.body}`);
+      setFeedback(`Draft copied. Paste it into an email to ${ADDRESS}.`);
+    } catch {
+      setFeedback(
+        "You can copy your message from the form and email it directly.",
+      );
+    }
+  }
+
+  return (
+    <div className="notice">
+      <div>
+        <p role="status">{feedback}</p>
+        <div className="form-actions">
+          <a className="button secondary" href={mailto(draft)}>
+            Open email app
+          </a>
+          <button type="button" className="text-button" onClick={copy}>
+            Copy draft
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function ContactPage() {
   const [draft, setDraft] = useState(null);
-  const [feedback, setFeedback] = useState("");
-  function prepare(e) {
-    e.preventDefault();
-    const data = new FormData(e.currentTarget);
-    setDraft({
-      subject: `PlayAxis: ${data.get("subject")}`,
-      body: `From: ${data.get("name")} <${data.get("email")}>\n\n${data.get("message")}`,
-    });
-    setFeedback(
-      "Your draft is ready. Open your email app to review and send it.",
-    );
+
+  function prepare(event) {
+    event.preventDefault();
+    setDraft(readDraft(new FormData(event.currentTarget)));
   }
+
   return (
     <>
       <PageHeader
@@ -26,10 +65,7 @@ export default function ContactPage() {
         <form
           className="panel panel-pad"
           onSubmit={prepare}
-          onChange={() => {
-            setDraft(null);
-            setFeedback("");
-          }}
+          onChange={() => setDraft(null)}
         >
           <div className="form-grid">
             <label>
@@ -60,61 +96,19 @@ export default function ContactPage() {
               />
             </label>
           </div>
-          <button className="button primary" style={{ marginTop: 22 }}>
-            Prepare email
-          </button>
-          {draft && (
-            <div className="notice">
-              <div>
-                <p role="status">{feedback}</p>
-                <div className="form-actions">
-                  <a
-                    className="button secondary"
-                    href={`mailto:${ADDRESS}?subject=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(draft.body)}`}
-                  >
-                    Open email app
-                  </a>
-                  <button
-                    type="button"
-                    className="text-button"
-                    onClick={async () => {
-                      try {
-                        await navigator.clipboard.writeText(
-                          `${draft.subject}\n\n${draft.body}`,
-                        );
-                        setFeedback(
-                          "Draft copied. Paste it into an email to " +
-                            ADDRESS +
-                            ".",
-                        );
-                      } catch {
-                        setFeedback(
-                          "You can copy your message from the form and email it directly.",
-                        );
-                      }
-                    }}
-                  >
-                    Copy draft
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
+          <button className="button primary space-above">Prepare email</button>
+          {draft && <Draft draft={draft} />}
           <p className="source-note">
             This form prepares a draft. The message is sent only when you send
             it from your email app.
           </p>
         </form>
-        <aside className="panel panel-pad" style={{ alignSelf: "start" }}>
+        <aside className="panel panel-pad align-start">
           <h3>Prefer to write directly?</h3>
-          <p className="source-note" style={{ marginBottom: 12 }}>
+          <p className="source-note space-below">
             Include the page and what happened so we can take a closer look.
           </p>
-          <a
-            className="text-link"
-            style={{ overflowWrap: "anywhere" }}
-            href={`mailto:${ADDRESS}`}
-          >
+          <a className="text-link" href={`mailto:${ADDRESS}`}>
             {ADDRESS}
           </a>
         </aside>

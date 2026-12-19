@@ -1,4 +1,4 @@
-import React, { StrictMode } from "react";
+import { StrictMode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import useResource from "./useResource";
 import { clearCache } from "../api";
@@ -18,11 +18,18 @@ test("StrictMode skips the discarded effect before starting its loader", async (
 
 test("a superseded load cannot replace the newly selected resource", async () => {
   let finishOld;
-  const old = new Promise((resolve) => { finishOld = resolve; });
-  const loader = jest.fn((key) => key === "old" ? old : Promise.resolve("new data"));
-  const { result, rerender } = renderHook(({ name }) => useResource(name, () => loader(name)), {
-    initialProps: { name: "old" },
+  const old = new Promise((resolve) => {
+    finishOld = resolve;
   });
+  const loader = jest.fn((key) =>
+    key === "old" ? old : Promise.resolve("new data"),
+  );
+  const { result, rerender } = renderHook(
+    ({ name }) => useResource(name, () => loader(name)),
+    {
+      initialProps: { name: "old" },
+    },
+  );
   await waitFor(() => expect(loader).toHaveBeenCalledWith("old"));
   rerender({ name: "new" });
   await waitFor(() => expect(result.current.data).toBe("new data"));

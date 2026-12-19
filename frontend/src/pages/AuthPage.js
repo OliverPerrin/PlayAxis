@@ -1,180 +1,206 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import {
   Link,
-  useSearchParams,
-  useNavigate,
+  Navigate,
   useLocation,
+  useNavigate,
+  useSearchParams,
 } from "react-router-dom";
+import { register } from "../api";
+import { ActionError, CourtLines, Loading } from "../components/ui";
 import { useAuth } from "../contexts/AuthContext";
-import CourtLines from "../components/ui/CourtLines";
-export default function AuthPage() {
-  const [params, setParams] = useSearchParams();
-  const registerMode = params.get("mode") === "register";
-  const { login, register } = useAuth();
+import useAction from "../hooks/useAction";
+import { safeReturnPath } from "../utils/links";
+
+const COPY = {
+  signIn: {
+    title: "Good to have you back.",
+    intro: "Sign in to pick up where you left off.",
+    submit: "Sign in",
+    question: "New to PlayAxis?",
+    alternative: "Create an account",
+  },
+  register: {
+    title: "Make it your own.",
+    intro: "Create an account to record activities and join the community.",
+    submit: "Create account",
+    question: "Already have an account?",
+    alternative: "Sign in",
+  },
+};
+
+function Welcome() {
+  return (
+    <div className="auth-art court court-train">
+      <CourtLines kind="train" />
+      <p className="eyebrow">Your pace. Your progress.</p>
+      <h2>
+        Show up
+        <br />
+        for yourself.
+      </h2>
+      <p>
+        A little effort today.
+        <br />A story worth keeping tomorrow.
+      </p>
+    </div>
+  );
+}
+
+function SignInFields() {
+  return (
+    <>
+      <label>
+        Email or username
+        <input
+          name="identifier"
+          autoComplete="username"
+          placeholder="Email or username"
+          required
+        />
+      </label>
+      <label>
+        Password
+        <input
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          maxLength={72}
+          placeholder="Your password"
+          required
+        />
+      </label>
+    </>
+  );
+}
+
+function RegisterFields() {
+  return (
+    <>
+      <label>
+        Username
+        <input
+          name="username"
+          autoComplete="username"
+          minLength={2}
+          maxLength={60}
+          placeholder="Your name"
+          required
+        />
+      </label>
+      <label>
+        Email address
+        <input
+          name="email"
+          type="email"
+          autoComplete="email"
+          placeholder="you@example.com"
+          required
+        />
+      </label>
+      <label>
+        Password
+        <input
+          name="password"
+          type="password"
+          autoComplete="new-password"
+          minLength={8}
+          maxLength={72}
+          placeholder="At least 8 characters"
+          required
+        />
+      </label>
+    </>
+  );
+}
+
+function AuthForm() {
+  const { login } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const { state } = useLocation();
+  const [params, setParams] = useSearchParams();
   const [success, setSuccess] = useState("");
-  const rawNext = params.get("next") || "/";
-  let next = "/";
-  try {
-    const target = new URL(rawNext, window.location.origin);
-    if (
-      target.origin === window.location.origin &&
-      !target.pathname.startsWith("/auth")
-    )
-      next = target.pathname + target.search + target.hash;
-  } catch {}
-  async function submit(e) {
-    e.preventDefault();
-    setError("");
+  const { busy, error, run } = useAction();
+  const isRegistering = params.get("mode") === "register";
+  const copy = isRegistering ? COPY.register : COPY.signIn;
+  const next = safeReturnPath(params.get("next"));
+
+  // Keeps where to go next, and what that page was passed, between modes.
+  const setMode = (mode) =>
+    setParams({ ...(mode && { mode }), next }, { state });
+
+  function submit(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const read = (name) => form.get(name).trim();
+    const password = form.get("password");
     setSuccess("");
-    setBusy(true);
-    const form = new FormData(e.currentTarget);
-    try {
-      if (registerMode) {
-        await register(
-          form.get("username").trim(),
-          form.get("email").trim(),
-          form.get("password"),
-        );
+    run(async () => {
+      if (isRegistering) {
+        await register(read("username"), read("email"), password);
         setSuccess(
           "Your account is ready. Sign in to start your training log.",
         );
-        setParams({ next }, { state: location.state });
+        setMode(null);
       } else {
-        await login(form.get("identifier").trim(), form.get("password"));
-        navigate(next, { replace: true, state: location.state?.returnState });
+        await login(read("identifier"), password);
+        navigate(next, { replace: true, state: state?.returnState });
       }
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
+
+  return (
+    <form
+      className="auth-form"
+      key={isRegistering ? "register" : "login"}
+      onSubmit={submit}
+    >
+      <p className="eyebrow">Welcome to PlayAxis</p>
+      <h1>{copy.title}</h1>
+      <p>{copy.intro}</p>
+      {success && (
+        <p className="notice success" role="status">
+          {success}
+        </p>
+      )}
+      {isRegistering ? <RegisterFields /> : <SignInFields />}
+      <ActionError message={error} />
+      <button className="button primary" disabled={busy}>
+        {busy ? "Please wait…" : copy.submit}
+      </button>
+      <p className="fine-print">
+        By continuing, you agree to the <Link to="/terms">Terms</Link> and{" "}
+        <Link to="/privacy">Privacy notice</Link>.
+      </p>
+      <div className="divider" />
+      <p className="small muted">
+        {copy.question}{" "}
+        <button
+          type="button"
+          className="text-button"
+          onClick={() => {
+            setSuccess("");
+            setMode(isRegistering ? null : "register");
+          }}
+        >
+          {copy.alternative}
+        </button>
+      </p>
+      <Link className="text-link space-above" to="/events">
+        Keep exploring without an account
+      </Link>
+    </form>
+  );
+}
+
+export default function AuthPage() {
+  const { user, loading } = useAuth();
+  if (loading) return <Loading />;
+  if (user) return <Navigate to="/profile" replace />;
   return (
     <section className="panel auth-layout">
-      <div className="auth-art court court-train">
-        <CourtLines kind="train" />
-        <p className="eyebrow">Your pace. Your progress.</p>
-        <h2>
-          Show up
-          <br />
-          for yourself.
-        </h2>
-        <p>
-          A little effort today.
-          <br />A story worth keeping tomorrow.
-        </p>
-      </div>
-      <form
-        className="auth-form"
-        key={registerMode ? "register" : "login"}
-        onSubmit={submit}
-      >
-        <p className="eyebrow">Welcome to PlayAxis</p>
-        <h1>{registerMode ? "Make it your own." : "Good to have you back."}</h1>
-        <p>
-          {registerMode
-            ? "Create an account to record activities and join the community."
-            : "Sign in to pick up where you left off."}
-        </p>
-        {success && (
-          <p className="notice success" role="status">
-            {success}
-          </p>
-        )}
-        {registerMode ? (
-          <>
-            <label>
-              Username
-              <input
-                name="username"
-                autoComplete="username"
-                required
-                minLength={2}
-                maxLength={60}
-                placeholder="Your name"
-              />
-            </label>
-            <label>
-              Email address
-              <input
-                name="email"
-                type="email"
-                autoComplete="email"
-                required
-                placeholder="you@example.com"
-              />
-            </label>
-          </>
-        ) : (
-          <label>
-            Email or username
-            <input
-              name="identifier"
-              autoComplete="username"
-              required
-              placeholder="Email or username"
-            />
-          </label>
-        )}
-        <label>
-          Password
-          <input
-            name="password"
-            type="password"
-            autoComplete={registerMode ? "new-password" : "current-password"}
-            minLength={registerMode ? 8 : 1}
-            maxLength={72}
-            required
-            placeholder={
-              registerMode ? "At least 8 characters" : "Your password"
-            }
-          />
-        </label>
-        {error && (
-          <p className="notice error" role="alert">
-            {error}
-          </p>
-        )}
-        <button className="button primary" disabled={busy}>
-          {busy ? "Please wait…" : registerMode ? "Create account" : "Sign in"}
-        </button>
-        <p className="fine-print">
-          By continuing, you agree to the <Link to="/terms">Terms</Link> and{" "}
-          <Link to="/privacy">Privacy notice</Link>.
-        </p>
-        <div className="divider" />
-        <p className="small muted">
-          {registerMode ? "Already have an account?" : "New to PlayAxis?"}{" "}
-          <button
-            type="button"
-            className="text-button"
-            onClick={() => {
-              setError("");
-              setSuccess("");
-              setParams(
-                {
-                  ...(registerMode ? {} : { mode: "register" }),
-                  next,
-                },
-                { state: location.state },
-              );
-            }}
-          >
-            {registerMode ? "Sign in" : "Create an account"}
-          </button>
-        </p>
-        <Link
-          className="text-link"
-          style={{ display: "inline-block", marginTop: 22 }}
-          to="/events"
-        >
-          Keep exploring without an account
-        </Link>
-      </form>
+      <Welcome />
+      <AuthForm />
     </section>
   );
 }

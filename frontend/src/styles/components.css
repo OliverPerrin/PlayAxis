@@ -76,6 +76,10 @@
 .mini-feature-links a:hover {
   text-decoration-color: currentColor;
 }
+.panel > h2 + .muted,
+.panel > h3 + .muted {
+  margin-top: 10px;
+}
 .source-note {
   margin-top: 14px;
   font-size: 0.82rem;
@@ -162,7 +166,9 @@ fieldset + .notice {
   margin: -3px;
   border-radius: 50%;
   background: var(--accent-ink);
-  offset-path: path("M13 1.5H31A11.5 11.5 0 0 1 31 24.5H13A11.5 11.5 0 0 1 13 1.5Z");
+  offset-path: path(
+    "M13 1.5H31A11.5 11.5 0 0 1 31 24.5H13A11.5 11.5 0 0 1 13 1.5Z"
+  );
   offset-rotate: 0deg;
   animation: lap 1.5s linear infinite;
 }
@@ -441,7 +447,10 @@ caption {
   letter-spacing: -0.015em;
   text-align: left;
 }
-caption .small {
+caption .season {
+  margin-left: 12px;
+  font-size: 0.88rem;
+  color: var(--muted);
   font-stretch: 100%;
   font-weight: 480;
   letter-spacing: 0;
@@ -550,6 +559,12 @@ td p {
 }
 .session-rsvp .button {
   width: 100%;
+}
+.session-rsvp .muted {
+  margin-bottom: 12px;
+}
+.form-explainer .eyebrow {
+  color: var(--muted);
 }
 .form-explainer,
 .training-note {

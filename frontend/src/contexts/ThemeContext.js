@@ -1,27 +1,26 @@
-import React, { createContext, useState, useEffect, useContext } from "react";
-export const ThemeContext = createContext();
+import { createContext, useContext, useEffect, useState } from "react";
+
+const ThemeContext = createContext();
+
+export const useTheme = () => useContext(ThemeContext);
+
 export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(() =>
     localStorage.getItem("theme") === "dark" ? "dark" : "light",
   );
+
   useEffect(() => {
     localStorage.setItem("theme", theme);
     document.documentElement.dataset.theme = theme;
     document.documentElement.style.colorScheme = theme;
-    document
-      .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", "#14161c");
   }, [theme]);
+
+  const toggleTheme = () =>
+    setTheme((current) => (current === "light" ? "dark" : "light"));
+
   return (
-    <ThemeContext.Provider
-      value={{
-        theme,
-        setTheme,
-        toggleTheme: () => setTheme((t) => (t === "light" ? "dark" : "light")),
-      }}
-    >
+    <ThemeContext.Provider value={{ theme, setTheme, toggleTheme }}>
       {children}
     </ThemeContext.Provider>
   );
 }
-export const useTheme = () => useContext(ThemeContext);

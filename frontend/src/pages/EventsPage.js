@@ -1,185 +1,191 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { usePreferences } from "../contexts/PreferencesContext";
 import { getEvents } from "../api";
-import useResource from "../hooks/useResource";
+import EventCalendar from "../components/events/EventCalendar";
+import EventCard from "../components/events/EventCard";
+import LeagueSelect from "../components/LeagueSelect";
 import {
+  EmptyPanel,
   PageHeader,
   ResourceState,
-  EventCard,
-  EmptyState,
   SearchField,
+  SegmentedControl,
 } from "../components/ui";
-import EventCalendar from "../components/events/EventCalendar";
+import { usePreferences } from "../contexts/PreferencesContext";
+import useResource from "../hooks/useResource";
 import { LEAGUES } from "../utils/sports";
+
+const PAGE_SIZE = 30;
+const VIEWS = [
+  ["list", "List view"],
+  ["calendar", "Calendar"],
+];
+
+/** Applies the same filters to saved events as the API does to fixtures. */
+function filterSaved(events, query, sport) {
+  const league = LEAGUES.find(({ key }) => key === sport)?.name;
+  return events.filter(
+    (event) =>
+      `${event.name} ${event.venue} ${event.league}`
+        .toLowerCase()
+        .includes(query.toLowerCase()) &&
+      (!league || event.league === league),
+  );
+}
+
+function EventList({ events, label }) {
+  const [visible, setVisible] = useState(PAGE_SIZE);
+  return (
+    <section className="panel panel-pad">
+      <div className="section-title">
+        <p className="mini-heading">
+          {events.length} {label}
+        </p>
+        <span className="small muted">Your local time</span>
+      </div>
+      <div className="event-list">
+        {events.slice(0, visible).map((event) => (
+          <EventCard key={event.id} event={event} />
+        ))}
+      </div>
+      {events.length > visible && (
+        <button
+          className="button secondary space-above"
+          onClick={() => setVisible((count) => count + PAGE_SIZE)}
+        >
+          Show more events ({events.length - visible} remaining)
+        </button>
+      )}
+    </section>
+  );
+}
+
+function SavedEvents({ view, query, sport }) {
+  const { saved } = usePreferences();
+  const events = filterSaved(saved, query, sport);
+  return (
+    <>
+      <p className="source-note space-below">
+        Saved on this device. Open an event for its latest source information.
+      </p>
+      {!events.length ? (
+        <EmptyPanel title="Your calendar, your favourites">
+          Use the bookmark on an event to save it here.
+        </EmptyPanel>
+      ) : view === "calendar" ? (
+        <EventCalendar events={events} />
+      ) : (
+        <EventList events={events} label="saved events" />
+      )}
+    </>
+  );
+}
+
+function UpcomingFixtures({ view, query, sport, resource }) {
+  const { events = [], sources, unavailable = [] } = resource.data || {};
+  return (
+    <>
+      {unavailable.length > 0 && (
+        <div className="notice">
+          <p>
+            Some feeds are unavailable: {unavailable.join(", ")}. Other results
+            are shown below.
+          </p>
+          <button className="text-button" onClick={resource.reload}>
+            Retry
+          </button>
+        </div>
+      )}
+      <ResourceState resource={resource}>
+        {!events.length ? (
+          <EmptyPanel title="No matching upcoming events">
+            Try a team name, another league, or clear your search. Free feeds do
+            not cover every sport or city.
+          </EmptyPanel>
+        ) : view === "calendar" ? (
+          <EventCalendar events={events} />
+        ) : (
+          <EventList
+            key={`${query}:${sport}`}
+            events={events}
+            label="upcoming fixtures"
+          />
+        )}
+      </ResourceState>
+      {sources && (
+        <p className="source-note">
+          {sources
+            .map(({ name, coverage }) => `${name}: ${coverage}`)
+            .join(". ")}
+          .
+        </p>
+      )}
+    </>
+  );
+}
+
 export default function EventsPage() {
+  const { saved } = usePreferences();
   const [params, setParams] = useSearchParams();
-  const q = params.get("q") || "";
+  const query = params.get("q") || "";
   const sport = params.get("sport") || "";
-  const [query, setQuery] = useState(q);
-  const [visibleCount, setVisibleCount] = useState(30);
+  const [text, setText] = useState(query);
   const [view, setView] = useState("list");
   const [onlySaved, setOnlySaved] = useState(false);
-  const { saved } = usePreferences();
-  useEffect(() => {
-    setQuery(q);
-    setVisibleCount(30);
-  }, [q, sport]);
-  const resource = useResource(onlySaved ? null : `events:${q}:${sport}`, () =>
-    getEvents(q, null, null, { sport }),
+  const resource = useResource(
+    onlySaved ? null : `events:${query}:${sport}`,
+    () => getEvents({ query, sport }),
   );
-  const items = onlySaved
-    ? saved.filter(
-        (e) =>
-          (!q ||
-            `${e.name} ${e.venue} ${e.league}`
-              .toLowerCase()
-              .includes(q.toLowerCase())) &&
-          (!sport || e.league === LEAGUES.find((l) => l.key === sport)?.name),
-      )
-    : resource.data?.events || [];
-  const update = (name, value) => {
+
+  useEffect(() => setText(query), [query]);
+
+  function setFilter(name, value) {
     const next = new URLSearchParams(params);
     if (value) next.set(name, value);
     else next.delete(name);
     setParams(next);
-  };
+  }
+
+  function search(event) {
+    event.preventDefault();
+    if (query === text.trim()) resource.reload();
+    else setFilter("q", text.trim());
+  }
+
+  const filters = { view, query, sport };
   return (
     <>
       <PageHeader eyebrow="Be part of it" title="The sporting calendar" />
-      <form
-        className="toolbar"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (q === query.trim()) resource.reload();
-          else update("q", query.trim());
-        }}
-      >
+      <form className="toolbar" onSubmit={search}>
         <SearchField
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search teams, venues or cities"
           label="Search events"
+          placeholder="Search teams, venues or cities"
+          value={text}
+          onChange={setText}
         />
-        <select
-          aria-label="Filter by league"
+        <LeagueSelect
+          label="Filter by league"
           value={sport}
-          onChange={(e) => update("sport", e.target.value)}
-        >
-          <option value="">All available leagues</option>
-          {LEAGUES.map((l) => (
-            <option key={l.key} value={l.key}>
-              {l.name}
-            </option>
-          ))}
-        </select>
+          onChange={(league) => setFilter("sport", league)}
+          emptyOption={<option value="">All available leagues</option>}
+        />
         <button className="button primary">Search events</button>
       </form>
       <div className="section-title">
-        <div className="segmented" style={{ marginBottom: 0 }}>
-          <button
-            className={view === "list" ? "active" : ""}
-            aria-pressed={view === "list"}
-            onClick={() => setView("list")}
-          >
-            List view
-          </button>
-          <button
-            className={view === "calendar" ? "active" : ""}
-            aria-pressed={view === "calendar"}
-            onClick={() => setView("calendar")}
-          >
-            Calendar
-          </button>
-        </div>
-        <label
-          className="small"
-          style={{
-            display: "flex",
-            gap: 8,
-            alignItems: "center",
-            margin: 0,
-            fontWeight: 400,
-          }}
-        >
+        <SegmentedControl options={VIEWS} value={view} onChange={setView} />
+        <label className="check-label small">
           <input
-            style={{ margin: 0, width: 17 }}
             type="checkbox"
             checked={onlySaved}
-            onChange={(e) => setOnlySaved(e.target.checked)}
+            onChange={(event) => setOnlySaved(event.target.checked)}
           />
           Saved ({saved.length})
         </label>
       </div>
       {onlySaved ? (
-        <p className="source-note" style={{ marginBottom: 20 }}>
-          Saved on this device. Open an event for its latest source information.
-        </p>
+        <SavedEvents {...filters} />
       ) : (
-        resource.data?.unavailable?.length > 0 && (
-          <div className="notice">
-            <p>
-              Some feeds are unavailable: {resource.data.unavailable.join(", ")}
-              . Other results are shown below.
-            </p>
-            <button className="text-button" onClick={resource.reload}>
-              Retry
-            </button>
-          </div>
-        )
-      )}
-      <ResourceState resource={onlySaved ? { loading: false } : resource}>
-        {items.length ? (
-          view === "calendar" ? (
-            <EventCalendar events={items} />
-          ) : (
-            <section className="panel panel-pad">
-              <div className="section-title">
-                <p className="mini-heading">
-                  {items.length}{" "}
-                  {onlySaved ? "saved events" : "upcoming fixtures"}
-                </p>
-                <span className="small muted">Your local time</span>
-              </div>
-              <div className="event-list">
-                {items.slice(0, visibleCount).map((event) => (
-                  <EventCard key={event.id} event={event} />
-                ))}
-              </div>
-              {items.length > visibleCount && (
-                <button
-                  className="button secondary"
-                  style={{ marginTop: 24 }}
-                  onClick={() => setVisibleCount((n) => n + 30)}
-                >
-                  Show more events ({items.length - visibleCount} remaining)
-                </button>
-              )}
-            </section>
-          )
-        ) : (
-          <section className="panel">
-            <EmptyState
-              title={
-                onlySaved
-                  ? "Your calendar, your favourites"
-                  : "No matching upcoming events"
-              }
-            >
-              {onlySaved
-                ? "Use the bookmark on an event to save it here."
-                : "Try a team name, another league, or clear your search. Free feeds do not cover every sport or city."}
-            </EmptyState>
-          </section>
-        )}
-      </ResourceState>
-      {!onlySaved && resource.data?.sources && (
-        <p className="source-note">
-          {resource.data.sources
-            .map((s) => `${s.name}: ${s.coverage}`)
-            .join(". ")}
-          .
-        </p>
+        <UpcomingFixtures {...filters} resource={resource} />
       )}
     </>
   );

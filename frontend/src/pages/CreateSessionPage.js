@@ -1,105 +1,107 @@
-import React, { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   Link,
   useLocation,
   useNavigate,
   useSearchParams,
 } from "react-router-dom";
-import { usePreferences } from "../contexts/PreferencesContext";
-import { useAuth } from "../contexts/AuthContext";
 import { createSession, getClub } from "../api";
+import MeetingPointPicker from "../components/map/MeetingPointPicker";
+import { ActionError, AuthGate, PageHeader } from "../components/ui";
+import { useAuth } from "../contexts/AuthContext";
+import { usePreferences } from "../contexts/PreferencesContext";
+import useAction from "../hooks/useAction";
 import useResource from "../hooks/useResource";
-import { PageHeader, AuthGate } from "../components/ui";
-import LocationSearch from "../components/LocationSearch";
-import EventMap from "../components/events/EventMap";
-import { ACTIVITIES, localDateTime } from "../utils/workouts";
+import { toInputValue } from "../utils/dates";
+import { cityName } from "../utils/places";
+import { ACTIVITIES } from "../utils/sports";
+
+function ClubNote({ id, resource }) {
+  const club = resource.data;
+  return (
+    <>
+      <p className="source-note">
+        For {club?.name || "your selected club"}.{" "}
+        {!club?.joined && (
+          <Link className="text-link" to={`/clubs/${id}`}>
+            Join the group before organising.
+          </Link>
+        )}
+      </p>
+      <ActionError message={resource.error} />
+    </>
+  );
+}
+
+function HostingAdvice() {
+  return (
+    <aside className="form-explainer">
+      <p className="eyebrow">A SMALL INVITATION</p>
+      <h2>You don’t have to be an expert.</h2>
+      <p>
+        A clear meeting place, a realistic pace and a friendly description are a
+        good start.
+      </p>
+      <p>
+        People can RSVP on your session page. You can cancel a session from that
+        page if plans change.
+      </p>
+      <p>
+        Check the venue’s access and booking requirements before organising.
+      </p>
+    </aside>
+  );
+}
+
 function SessionForm() {
-  const { preferences } = usePreferences();
   const { user } = useAuth();
-  const route = useLocation();
-  const [params] = useSearchParams();
+  const { location } = usePreferences().preferences;
   const navigate = useNavigate();
-  const place = route.state?.place;
+  const [params] = useSearchParams();
+  // Set when someone arrives from a place on the map.
+  const place = useLocation().state?.place;
+
   const clubId = params.get("club");
-  const club = useResource(
-    clubId ? `host-club:${clubId}:${user.id}` : null,
-    () => getClub(clubId),
+  const club = useResource(clubId && `host-club:${clubId}:${user.id}`, () =>
+    getClub(clubId),
   );
+  const requested = params.get("activity");
+  const activity = ACTIVITIES.includes(requested) ? requested : "running";
+
   const [city, setCity] = useState(
-    place
-      ? place.city || ""
-      : preferences.location.name === "Your location"
-        ? ""
-        : preferences.location.name,
+    place ? place.city || "" : cityName(location),
   );
-  const [origin, setOrigin] = useState(
-    place
-      ? {
-          ...preferences.location,
-          latitude: place.latitude,
-          longitude: place.longitude,
-        }
-      : preferences.location,
-  );
-  const [pin, setPin] = useState(
-    place
-      ? {
-          latitude: place.latitude,
-          longitude: place.longitude,
-          id: "meeting-point",
-          name: "Meeting point",
-        }
-      : null,
+  const [point, setPoint] = useState(
+    place && { latitude: place.latitude, longitude: place.longitude },
   );
   const [showMap, setShowMap] = useState(!!place);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const center = useMemo(() => [origin.latitude, origin.longitude], [origin]);
-  const points = useMemo(() => (pin ? [pin] : []), [pin]);
-  async function submit(e) {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
-    const f = new FormData(e.currentTarget);
-    try {
-      const result = await createSession({
-        title: f.get("title").trim(),
-        sport: f.get("sport"),
-        description: f.get("description").trim(),
+  const { busy, error, run } = useAction();
+
+  function submit(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    run(async () => {
+      const session = await createSession({
+        title: form.get("title").trim(),
+        sport: form.get("sport"),
+        description: form.get("description").trim(),
         city: city.trim(),
-        venue: f.get("venue").trim(),
-        starts_at: new Date(f.get("start")).toISOString(),
+        venue: form.get("venue").trim(),
+        starts_at: new Date(form.get("start")).toISOString(),
         club_id: clubId ? Number(clubId) : null,
-        latitude: pin?.latitude ?? null,
-        longitude: pin?.longitude ?? null,
+        latitude: point?.latitude ?? null,
+        longitude: point?.longitude ?? null,
       });
-      navigate(`/events/${result.id}`, { state: { event: result } });
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
-    }
+      navigate(`/events/${session.id}`, { state: { event: session } });
+    });
   }
+
   return (
     <div className="detail-layout">
       <form className="panel panel-pad" onSubmit={submit}>
         <h2>Put a good plan out there.</h2>
-        {clubId && (
-          <p className="source-note">
-            For {club.data?.name || "your selected club"}.{" "}
-            {!club.data?.joined && (
-              <Link className="text-link" to={`/clubs/${clubId}`}>
-                Join the group before organising.
-              </Link>
-            )}
-          </p>
-        )}
-        {club.error && (
-          <p className="notice error" role="alert">
-            {club.error}
-          </p>
-        )}
-        <div className="form-grid" style={{ marginTop: 25 }}>
+        {clubId && <ClubNote id={clubId} resource={club} />}
+        <div className="form-grid space-above">
           <label className="full">
             Session name
             <input
@@ -112,16 +114,9 @@ function SessionForm() {
           </label>
           <label>
             Activity
-            <select
-              name="sport"
-              defaultValue={
-                ACTIVITIES.includes(params.get("activity"))
-                  ? params.get("activity")
-                  : "running"
-              }
-            >
-              {ACTIVITIES.map((s) => (
-                <option key={s}>{s}</option>
+            <select name="sport" defaultValue={activity}>
+              {ACTIVITIES.map((name) => (
+                <option key={name}>{name}</option>
               ))}
             </select>
           </label>
@@ -130,7 +125,7 @@ function SessionForm() {
             <input
               type="datetime-local"
               name="start"
-              min={localDateTime()}
+              min={toInputValue()}
               required
             />
           </label>
@@ -138,7 +133,7 @@ function SessionForm() {
             City or town
             <input
               value={city}
-              onChange={(e) => setCity(e.target.value)}
+              onChange={(event) => setCity(event.target.value)}
               minLength={2}
               maxLength={100}
               required
@@ -148,7 +143,7 @@ function SessionForm() {
             Meeting place
             <input
               name="venue"
-              defaultValue={place?.name || ""}
+              defaultValue={place?.name}
               placeholder="The park’s north entrance"
               minLength={2}
               maxLength={180}
@@ -169,58 +164,20 @@ function SessionForm() {
         </div>
         <button
           type="button"
-          className="text-button"
-          style={{ marginTop: 12 }}
-          onClick={() => setShowMap((v) => !v)}
+          className="text-button space-above"
+          onClick={() => setShowMap((current) => !current)}
         >
           {showMap ? "Hide location picker" : "Add a meeting point on the map"}
         </button>
         {showMap && (
-          <section style={{ marginTop: 20 }}>
-            <LocationSearch
-              embedded
-              onSelect={(location) => {
-                setOrigin(location);
-                setCity(location.name);
-                setPin(null);
-              }}
-            />
-            <p className="source-note" style={{ marginBottom: 15 }}>
-              Click the exact meeting point on the map. A searched city alone
-              does not set the meeting point.
-            </p>
-            <div className="panel" style={{ height: 340 }}>
-              <EventMap
-                center={center}
-                points={points}
-                onPointPick={(point) =>
-                  setPin({
-                    ...point,
-                    id: "meeting-point",
-                    name: "Meeting point",
-                  })
-                }
-              />
-            </div>
-            {pin && (
-              <div className="form-actions">
-                <p className="small">Meeting point added.</p>
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => setPin(null)}
-                >
-                  Remove pin
-                </button>
-              </div>
-            )}
-          </section>
+          <MeetingPointPicker
+            point={point}
+            onChange={setPoint}
+            initialCenter={location}
+            onCitySelect={({ name }) => setCity(name)}
+          />
         )}
-        {error && (
-          <p className="notice error" role="alert">
-            {error}
-          </p>
-        )}
+        <ActionError message={error} />
         <div className="form-actions">
           <button
             className="button primary"
@@ -237,26 +194,11 @@ function SessionForm() {
           Choose a public venue and avoid sharing personal contact details.
         </p>
       </form>
-      <aside className="form-explainer">
-        <p className="eyebrow" style={{ color: "var(--muted)" }}>
-          A SMALL INVITATION
-        </p>
-        <h2>You don’t have to be an expert.</h2>
-        <p>
-          A clear meeting place, a realistic pace and a friendly description are
-          a good start.
-        </p>
-        <p>
-          People can RSVP on your session page. You can cancel a session from
-          that page if plans change.
-        </p>
-        <p>
-          Check the venue’s access and booking requirements before organising.
-        </p>
-      </aside>
+      <HostingAdvice />
     </div>
   );
 }
+
 export default function CreateSessionPage() {
   return (
     <>
