@@ -62,19 +62,32 @@ The backend uses a local SQLite file by default. Some data sources need free API
 
 Where a provider cannot supply something, the app says so and does not fill the gap with invented data. NBA standings, for example, are computed from completed games because the free feed does not include them.
 
+### Project layout
+
+```text
+backend/    FastAPI app, migrations and tests
+frontend/   React app
+docs/       Architecture, setup, deployment and design notes
+```
+
+[Architecture](docs/architecture.md) walks through both halves and lists the API.
+
 ### Tests
 
 ```sh
-# Backend, from the repository root
-.venv-playaxis/bin/python -m pytest -q
+# Backend, with the virtual environment active
+cd backend && python -m pytest -q
+```
 
+```sh
 # Frontend
 cd frontend
-CI=true npm test -- --watchAll=false --runInBand
+npm run lint
+CI=true npm test
 npm run build
 ```
 
-See [verification scope](docs/verification.md) for what the tests do and do not cover.
+Tests run offline. The same checks run on every push in [GitHub Actions](.github/workflows/ci.yml).
 
 ### Credits
 
