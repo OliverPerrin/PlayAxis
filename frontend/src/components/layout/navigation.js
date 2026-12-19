@@ -1,7 +1,11 @@
-export const NAV_GROUPS = [
+/**
+ * The app's map. Each section has its own surface, colour and lane number, and
+ * `keywords` help the feature finder match words that are not on the page.
+ */
+export const SECTIONS = [
   {
     id: "play",
-    number: "01",
+    lane: 1,
     name: "Play",
     description: "Find your next session",
     home: "/local",
@@ -31,7 +35,7 @@ export const NAV_GROUPS = [
   },
   {
     id: "follow",
-    number: "02",
+    lane: 2,
     name: "Follow",
     description: "Stay in the game",
     home: "/matches",
@@ -67,7 +71,7 @@ export const NAV_GROUPS = [
   },
   {
     id: "train",
-    number: "03",
+    lane: 3,
     name: "Train",
     description: "Build your own rhythm",
     home: "/mystats",
@@ -97,7 +101,7 @@ export const NAV_GROUPS = [
   },
   {
     id: "connect",
-    number: "04",
+    lane: 4,
     name: "Connect",
     description: "Find your people",
     home: "/community",
@@ -120,42 +124,46 @@ export const NAV_GROUPS = [
     ],
   },
 ];
-export const ALL_FEATURES = NAV_GROUPS.flatMap((group) =>
-  group.links.map((link) => ({
-    ...link,
-    group: group.id,
-    groupName: group.name,
-  })),
-).concat([
+
+const UTILITIES = [
   {
     to: "/settings",
     label: "Settings & data export",
     detail: "Theme, units, location and your records",
-    group: "utility",
-    groupName: "Tools",
+    sectionName: "Tools",
   },
   {
     to: "/contact",
     label: "Contact & support",
     detail: "Get help or report a concern",
-    group: "utility",
-    groupName: "Help",
+    sectionName: "Help",
   },
   {
     to: "/about",
     label: "About PlayAxis",
     detail: "The idea, data sources and credits",
-    group: "utility",
-    groupName: "About",
+    sectionName: "About",
   },
-]);
-export function sectionFor(path) {
-  if (/^\/events\/(local-|localweb-|tm-)/.test(path)) return NAV_GROUPS[0];
-  return NAV_GROUPS.find((g) =>
-    g.links.some(
-      (l) =>
-        path === l.to ||
-        (l.to !== "/sessions/new" && path.startsWith(l.to + "/")),
+];
+
+/** Every page the feature finder can open. */
+export const FEATURES = [
+  ...SECTIONS.flatMap(({ id, name, links }) =>
+    links.map((link) => ({ ...link, sectionId: id, sectionName: name })),
+  ),
+  ...UTILITIES.map((link) => ({ ...link, sectionId: "utility" })),
+];
+
+// Local events share the /events/:id address with fixtures but belong to Play.
+const LOCAL_EVENT = /^\/events\/(local-|localweb-|tm-)/;
+
+/** The section a page belongs to, or undefined for pages outside them. */
+export function sectionFor(pathname) {
+  if (LOCAL_EVENT.test(pathname))
+    return SECTIONS.find((section) => section.id === "play");
+  return SECTIONS.find((section) =>
+    section.links.some(
+      ({ to }) => pathname === to || pathname.startsWith(`${to}/`),
     ),
   );
 }

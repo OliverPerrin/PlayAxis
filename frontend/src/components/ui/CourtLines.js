@@ -1,5 +1,3 @@
-import React from "react";
-
 // Painted line markings, drawn as if photographed from above. Each kind is an
 // original drawing of a playing surface; they share one stroke and one viewBox
 // so they can sit on any court-coloured block.

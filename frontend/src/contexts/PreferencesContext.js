@@ -1,61 +1,44 @@
-import React, { createContext, useContext, useState } from "react";
+import { createContext, useContext } from "react";
+import useStoredState from "../hooks/useStoredState";
+
 const PreferencesContext = createContext();
-function read(key, fallback) {
-  try {
-    return JSON.parse(localStorage.getItem(key)) ?? fallback;
-  } catch {
-    return fallback;
-  }
+
+export const usePreferences = () => useContext(PreferencesContext);
+
+const DEFAULT_PREFERENCES = {
+  units: "metric",
+  location: {
+    name: "London",
+    country: "United Kingdom",
+    latitude: 51.5072,
+    longitude: -0.1276,
+  },
+};
+
+/** A list kept on this device, and a way to add an item or take it out. */
+function useCollection(storageKey, idField = "id") {
+  const [items, setItems] = useStoredState(storageKey, []);
+  const toggle = (item) =>
+    setItems((current) => {
+      const others = current.filter(
+        (other) => other[idField] !== item[idField],
+      );
+      return others.length < current.length ? others : [...current, item];
+    });
+  return [items, toggle];
 }
+
 export function PreferencesProvider({ children }) {
-  const [preferences, set] = useState(() =>
-    read("playaxis.preferences", {
-      units: "metric",
-      location: {
-        name: "London",
-        country: "United Kingdom",
-        latitude: 51.5072,
-        longitude: -0.1276,
-      },
-    }),
+  const [preferences, setPreferences] = useStoredState(
+    "playaxis.preferences",
+    DEFAULT_PREFERENCES,
   );
-  const [saved, setSaved] = useState(() => read("playaxis.saved", []));
-  const [savedPlaces, setSavedPlaces] = useState(() =>
-    read("playaxis.places", []),
-  );
-  const [followedTeams, setFollowedTeams] = useState(() =>
-    read("playaxis.teams", []),
-  );
-  const togglePlace = (place) =>
-    setSavedPlaces((prev) => {
-      const next = prev.some((p) => p.id === place.id)
-        ? prev.filter((p) => p.id !== place.id)
-        : [...prev, place];
-      localStorage.setItem("playaxis.places", JSON.stringify(next));
-      return next;
-    });
-  const toggleTeam = (team) =>
-    setFollowedTeams((prev) => {
-      const next = prev.some((p) => p.idTeam === team.idTeam)
-        ? prev.filter((p) => p.idTeam !== team.idTeam)
-        : [...prev, team];
-      localStorage.setItem("playaxis.teams", JSON.stringify(next));
-      return next;
-    });
-  const update = (patch) =>
-    set((prev) => {
-      const next = { ...prev, ...patch };
-      localStorage.setItem("playaxis.preferences", JSON.stringify(next));
-      return next;
-    });
-  const toggleSaved = (event) =>
-    setSaved((prev) => {
-      const next = prev.some((e) => e.id === event.id)
-        ? prev.filter((e) => e.id !== event.id)
-        : [...prev, event];
-      localStorage.setItem("playaxis.saved", JSON.stringify(next));
-      return next;
-    });
+  const [saved, toggleSaved] = useCollection("playaxis.saved");
+  const [savedPlaces, togglePlace] = useCollection("playaxis.places");
+  const [followedTeams, toggleTeam] = useCollection("playaxis.teams", "idTeam");
+  const update = (changes) =>
+    setPreferences((current) => ({ ...current, ...changes }));
+
   return (
     <PreferencesContext.Provider
       value={{
@@ -73,4 +56,3 @@ export function PreferencesProvider({ children }) {
     </PreferencesContext.Provider>
   );
 }
-export const usePreferences = () => useContext(PreferencesContext);

@@ -43,10 +43,14 @@
 }
 .followed-team {
   display: block;
+  text-align: left;
   padding: 14px 16px;
   border: 2px solid var(--line);
   border-radius: var(--r-control);
   transition: border-color 0.15s;
+}
+.followed-team.selected {
+  border-color: var(--accent);
 }
 .followed-team:hover {
   border-color: var(--ink);
@@ -111,6 +115,7 @@
   font-variant-numeric: tabular-nums;
 }
 .weather-temp span {
+  font-size: 18px;
   margin-left: 4px;
   font-stretch: 100%;
   font-weight: 700;
@@ -200,6 +205,9 @@
   inset: auto 0 0;
   padding: 44px 20px 18px;
   background: linear-gradient(transparent, rgb(10 11 15 / 0.82));
+}
+.photo-caption a {
+  text-decoration: underline;
 }
 .photo-caption strong {
   display: block;
@@ -342,6 +350,17 @@
 .map-controls .button:hover:not(:disabled) {
   background: var(--ink);
   color: var(--surface);
+}
+.map-panel {
+  height: 330px;
+}
+.point-map {
+  width: 100%;
+  height: 100%;
+}
+.map-filters {
+  justify-content: flex-end;
+  margin-bottom: 0;
 }
 .map-status {
   position: absolute;
@@ -597,6 +616,11 @@
   font-size: 0.86rem;
   color: var(--muted);
 }
+.broadcast-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
 .broadcast-info .eyebrow {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -605,9 +629,12 @@
 .stream-frame {
   display: block;
   width: 100%;
-  height: 430px;
+  height: min(58vw, 620px);
   border: 0;
   background: var(--asphalt);
+}
+.stream-frame.board {
+  height: 480px;
 }
 .sport-card {
   position: relative;
@@ -616,6 +643,9 @@
   gap: 6px;
   min-height: 230px;
   padding: 22px;
+}
+.sport-card .inline-links {
+  margin: auto 0 0;
 }
 .sport-number {
   display: grid;
@@ -663,6 +693,16 @@
   padding: clamp(20px, 2.6vw, 30px);
   background: var(--asphalt);
   color: var(--chalk);
+}
+.timer-controls .form-actions {
+  margin-top: 12px;
+}
+.activity-notes {
+  max-width: 260px;
+  font-size: 0.88rem;
+  font-weight: 400;
+  color: var(--muted);
+  white-space: pre-wrap;
 }
 [data-theme="dark"] .timer-panel {
   background: var(--asphalt-2);
@@ -806,6 +846,11 @@
   font-stretch: 72%;
   font-weight: 860;
 }
+.avatar.large {
+  width: 56px;
+  height: 56px;
+  font-size: 18px;
+}
 .section-home .avatar,
 .section-home .sport-number {
   background: var(--ink);
@@ -871,6 +916,10 @@
 }
 .comment strong {
   font-size: 0.84rem;
+}
+.post-form textarea {
+  font-size: 1rem;
+  font-weight: 400;
 }
 .comment-form {
   display: flex;
@@ -951,6 +1000,22 @@
   font-size: 1.06rem;
   font-weight: 520;
 }
+.settings {
+  max-width: 900px;
+}
+.interests {
+  margin-top: 24px;
+}
+.interests legend {
+  margin-bottom: 14px;
+  font-weight: 700;
+}
+.interests .two-columns {
+  gap: 10px;
+}
+.interests .check-label {
+  text-transform: capitalize;
+}
 .auth-form {
   display: flex;
   flex-direction: column;
@@ -979,6 +1044,9 @@
 }
 .prose h2 {
   margin: 34px 0 10px;
+}
+.prose > h2:first-child {
+  margin-top: 0;
 }
 .prose p,
 .prose li {

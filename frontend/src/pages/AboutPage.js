@@ -1,6 +1,6 @@
-import React from "react";
 import { Link } from "react-router-dom";
 import { PageHeader } from "../components/ui";
+
 export default function AboutPage() {
   return (
     <>
@@ -10,7 +10,7 @@ export default function AboutPage() {
         description="A place to play, something to follow, a habit to build, and people to share it with."
       />
       <article className="panel panel-pad prose">
-        <h2 style={{ marginTop: 0 }}>Four ways to make room for sport.</h2>
+        <h2>Four ways to make room for sport.</h2>
         <p>
           <strong>Play</strong> brings together local organiser listings,
           community sessions and places to get moving. <strong>Follow</strong>{" "}

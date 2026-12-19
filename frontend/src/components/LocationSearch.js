@@ -1,101 +1,89 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { searchLocations } from "../api";
+import useAction from "../hooks/useAction";
 import { SearchField } from "./ui";
+
+function CityResults({ cities, onSelect }) {
+  if (!cities.length)
+    return (
+      <p className="field-help">
+        No matching cities. Try a nearby town or include the country.
+      </p>
+    );
+  return (
+    <ul className="city-results">
+      {cities.map((city) => (
+        <li key={city.id}>
+          <button type="button" onClick={() => onSelect(city)}>
+            {city.name}
+            <span>
+              {[city.admin1, city.country].filter(Boolean).join(", ")}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Finds a city and passes it to `onSelect`. Set `embedded` inside another
+ * form: forms cannot be nested, so it then handles Enter and its own button.
+ */
 export default function LocationSearch({ onSelect, embedded = false }) {
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function search(e) {
-    e.preventDefault();
-    e.stopPropagation();
-    if (query.trim().length < 2) {
-      setError("Enter at least two letters.");
-      return;
-    }
-    setBusy(true);
-    setError("");
-    setResults(null);
-    try {
-      const data = await searchLocations(query.trim());
-      setResults(data.locations);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
-    }
+  const [cities, setCities] = useState(null);
+  const { busy, error, run } = useAction();
+
+  function search(event) {
+    event.preventDefault();
+    run(async () => {
+      const name = query.trim();
+      if (name.length < 2) throw new Error("Enter at least two letters.");
+      setCities(null);
+      setCities((await searchLocations(name)).locations);
+    });
   }
-  const controls = (
-    <>
-      <SearchField
-        label="Search for a city"
-        placeholder="Search a city or town"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        minLength={embedded ? undefined : 2}
-        required={!embedded}
-        onKeyDown={(e) => {
-          if (embedded && e.key === "Enter") search(e);
-        }}
-      />
-      <button
-        type={embedded ? "button" : "submit"}
-        className="button secondary"
-        disabled={busy}
-        onClick={embedded ? search : undefined}
-      >
-        {busy ? "Searching…" : "Find city"}
-      </button>
-    </>
-  );
+
+  function select({ name, country, latitude, longitude, timezone }) {
+    onSelect({ name, country, latitude, longitude, timezone });
+    setCities(null);
+    setQuery("");
+  }
+
+  const Container = embedded ? "div" : "form";
   return (
     <div>
-      {embedded ? (
-        <div className="toolbar" style={{ marginBottom: 0 }}>
-          {controls}
-        </div>
-      ) : (
-        <form className="toolbar" style={{ marginBottom: 0 }} onSubmit={search}>
-          {controls}
-        </form>
-      )}
+      <Container
+        className="toolbar flush"
+        onSubmit={embedded ? undefined : search}
+      >
+        <SearchField
+          label="Search for a city"
+          placeholder="Search a city or town"
+          value={query}
+          onChange={setQuery}
+          minLength={embedded ? undefined : 2}
+          required={!embedded}
+          onKeyDown={(event) => {
+            if (embedded && event.key === "Enter") search(event);
+          }}
+        />
+        <button
+          type={embedded ? "button" : "submit"}
+          className="button secondary"
+          disabled={busy}
+          onClick={embedded ? search : undefined}
+        >
+          {busy ? "Searching…" : "Find city"}
+        </button>
+      </Container>
       {error && (
         <p role="alert" className="field-help danger">
           {error}
         </p>
       )}
-      {results &&
-        (results.length ? (
-          <ul className="city-results">
-            {results.map((r) => (
-              <li key={r.id}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSelect({
-                      name: r.name,
-                      country: r.country,
-                      latitude: r.latitude,
-                      longitude: r.longitude,
-                      timezone: r.timezone,
-                    });
-                    setResults(null);
-                    setQuery("");
-                  }}
-                >
-                  {r.name}
-                  <span>
-                    {[r.admin1, r.country].filter(Boolean).join(", ")}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="field-help">
-            No matching cities. Try a nearby town or include the country.
-          </p>
-        ))}
+      {cities && <CityResults cities={cities} onSelect={select} />}
     </div>
   );
 }

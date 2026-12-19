@@ -1,6 +1,6 @@
-import React from "react";
 import { Link } from "react-router-dom";
 import { PageHeader } from "../components/ui";
+
 export default function PrivacyPage() {
   return (
     <>
@@ -51,9 +51,8 @@ export default function PrivacyPage() {
           Sports, weather and discovery requests normally pass through the
           backend. Map tiles, provider images and embedded Twitch/Lichess
           content load from their providers, which receive the network
-          information needed to serve them. Fonts are served by PlayAxis
-          itself. External booking and directions links open those providers’
-          services.
+          information needed to serve them. Fonts are served by PlayAxis itself.
+          External booking and directions links open those providers’ services.
         </p>
         <h2>Your choices</h2>
         <p>
