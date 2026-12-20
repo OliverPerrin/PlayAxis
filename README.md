@@ -30,6 +30,10 @@
 
 Browsing works without an account. Logging activity, setting goals, joining sessions and posting need one.
 
+### Background
+
+PlayAxis was my first full stack app, a project of my own while doing classes in uni. I worked on it in the library for hours when I wasn't doing homework. It taught me full stack dev work: libraries, frameworks, envs, API setup, everything that uni never taught. A year later my agents helped me redesign the UI and rework much of the code, with me guiding them.
+
 ### Quick start
 
 Requires Node.js 22 and Python 3.11 or newer.
